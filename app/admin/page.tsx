@@ -590,7 +590,7 @@ export default function AdminPage() {
                 </button>
               </div>
             </form>
-            <p className="muted">请上传标准课程信息表；系统只读取 E 列“学员姓名”和 G 列“参培人员手机”。导入只影响当前选中的课程事件。</p>
+            <p className="muted">请上传标准课程信息表；系统按列名读取“学员姓名”和“参培人员手机”。导入只影响当前选中的课程事件。</p>
             <table className="table">
               <thead>
                 <tr>

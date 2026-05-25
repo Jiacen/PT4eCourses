@@ -27,11 +27,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const byPhone = new Map<string, { phone: string; name?: string }>();
     const invalid: string[] = [];
+    const headers = new Map<string, number>();
+    sheet.getRow(1).eachCell((cell, colNumber) => {
+      headers.set(String(cell.value || "").trim(), colNumber);
+    });
+    const nameCol = headers.get("学员姓名");
+    const phoneCol = headers.get("参培人员手机");
+    if (!nameCol || !phoneCol) {
+      throw new Error("Excel 第一行必须包含“学员姓名”和“参培人员手机”列");
+    }
 
     sheet.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return;
-      const name = String(row.getCell(5).value || "").trim();
-      const rawPhone = String(row.getCell(7).value || "").trim();
+      const name = String(row.getCell(nameCol).value || "").trim();
+      const rawPhone = String(row.getCell(phoneCol).value || "").trim();
       const phone = normalizePhone(rawPhone);
       if (!rawPhone && !name) return;
       if (!isValidPhone(phone)) {
