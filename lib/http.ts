@@ -10,6 +10,11 @@ export async function requireAdmin() {
 }
 
 export function jsonError(error: unknown, status = 400) {
-  const message = error instanceof Error ? error.message : "请求处理失败";
+  let message = "请求处理失败";
+  if (error instanceof Error) {
+    message = error.message;
+  } else if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
+    message = error.message;
+  }
   return NextResponse.json({ error: message }, { status });
 }

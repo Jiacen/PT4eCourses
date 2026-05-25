@@ -22,6 +22,15 @@ type EventItem = {
 type LogItem = { id: string; phone: string; action: string; materialId?: string; createdAt: string; ip?: string };
 type StudentItem = { id: string; phone: string; name?: string };
 type StudentView = StudentItem & { lastAction?: string; lastAccessAt?: string; lastIp?: string };
+type CourseUploadResult = {
+  course: Omit<Course, "materials">;
+  materials: Material[];
+  overwritten?: number;
+  skipped?: number;
+};
+type EventSaveResult = {
+  event?: Omit<EventItem, "computedStatus" | "studentCount" | "course">;
+};
 
 export default function AdminPage() {
   const [password, setPassword] = useState("");
@@ -47,7 +56,21 @@ export default function AdminPage() {
   const [eventEndDate, setEventEndDate] = useState("");
   const [eventPassword, setEventPassword] = useState("");
 
-  async function refresh() {
+  async function refreshStudentsForEvent(eventId: string) {
+    if (!eventId) {
+      setStudents([]);
+      setLogs([]);
+      return;
+    }
+    const [studentRes, logRes] = await Promise.all([
+      fetch(`/api/admin/events/${eventId}/students`, { cache: "no-store" }),
+      fetch(`/api/admin/logs?eventId=${encodeURIComponent(eventId)}`, { cache: "no-store" })
+    ]);
+    setStudents(studentRes.ok ? (await studentRes.json()).students || [] : []);
+    setLogs(logRes.ok ? (await logRes.json()).logs || [] : []);
+  }
+
+  async function refresh(nextSelectedEvent?: string) {
     const [courseRes, eventRes, logRes] = await Promise.all([
       fetch("/api/admin/courses", { cache: "no-store" }),
       fetch("/api/admin/events", { cache: "no-store" }),
@@ -61,12 +84,20 @@ export default function AdminPage() {
     setCourses((await courseRes.json()).courses);
     const eventData = await eventRes.json();
     setEvents(eventData.events);
-    setSelectedEvent((value) => value || eventData.events[0]?.id || "");
-    setLogs((await logRes.json()).logs);
+    const currentSelectedEvent = nextSelectedEvent || selectedEvent || eventData.events[0]?.id || "";
+    setSelectedEvent(currentSelectedEvent);
+    if (currentSelectedEvent) {
+      await refreshStudentsForEvent(currentSelectedEvent);
+    } else {
+      setLogs((await logRes.json()).logs);
+      setStudents([]);
+    }
   }
 
   useEffect(() => {
     refresh();
+    // Only run the initial auth/data check once when the admin page mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -75,12 +106,7 @@ export default function AdminPage() {
       setLogs([]);
       return;
     }
-    fetch(`/api/admin/events/${selectedEvent}/students`, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : { students: [] }))
-      .then((data) => setStudents(data.students || []));
-    fetch(`/api/admin/logs?eventId=${encodeURIComponent(selectedEvent)}`, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : { logs: [] }))
-      .then((data) => setLogs(data.logs || []));
+    refreshStudentsForEvent(selectedEvent);
   }, [authed, selectedEvent]);
 
   useEffect(() => {
@@ -206,6 +232,22 @@ export default function AdminPage() {
           : result.error || "上传失败"
       );
       if (response.ok) {
+        const uploadResult = result as CourseUploadResult;
+        setCourses((items) => {
+          const existing = items.find((item) => item.id === uploadResult.course.id);
+          if (!existing) {
+            return [{ ...uploadResult.course, materials: uploadResult.materials || [] }, ...items];
+          }
+          return items.map((item) =>
+            item.id === uploadResult.course.id
+              ? {
+                  ...item,
+                  ...uploadResult.course,
+                  materials: mergeMaterials(item.materials, uploadResult.materials || [])
+                }
+              : item
+          );
+        });
         form.currentTarget.reset();
         setCourseCode("");
         setVersion("");
@@ -217,6 +259,12 @@ export default function AdminPage() {
       setUploading(false);
     }
     await refresh();
+  }
+
+  function mergeMaterials(existing: Material[], incoming: Material[]) {
+    const byId = new Map(existing.map((material) => [material.id, material]));
+    incoming.forEach((material) => byId.set(material.id, material));
+    return [...byId.values()].sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
   function selectCourse(course: Course) {
@@ -254,7 +302,6 @@ export default function AdminPage() {
       const ok = window.confirm("确定保存当前课程事件修改吗？");
       if (!ok) return;
     }
-    const data = new FormData(form.currentTarget);
     const payload = {
       id: editingEventId,
       courseId: eventCourseId,
@@ -271,7 +318,20 @@ export default function AdminPage() {
     });
     const result = await response.json();
     setMessage(response.ok ? (editingEventId ? "课程事件已修改" : "课程事件已创建") : result.error || "保存失败");
+    const savedEvent = (result as EventSaveResult).event;
+    const nextSelectedEvent = response.ok ? savedEvent?.id || editingEventId || selectedEvent : selectedEvent;
     if (response.ok) {
+      setEvents((items) => {
+        const nextEvent = buildEventItem(savedEvent || payload, editingEventId);
+        if (!nextEvent) return items;
+        if (items.some((item) => item.id === nextEvent.id)) {
+          return items.map((item) => (item.id === nextEvent.id ? nextEvent : item));
+        }
+        return [nextEvent, ...items];
+      });
+      setSelectedEvent(nextSelectedEvent);
+      setStudents([]);
+      setLogs([]);
       form.currentTarget.reset();
       setEventTitle("");
       setEditingEventId("");
@@ -281,7 +341,34 @@ export default function AdminPage() {
       setEventEndDate("");
       setEventPassword("");
     }
-    await refresh();
+    await refresh(nextSelectedEvent);
+  }
+
+  function buildEventItem(input?: Partial<EventItem>, fallbackId?: string): EventItem | null {
+    if (!input?.courseId || !input.title || !input.startsAt || !input.endsAt || !input.password) return null;
+    const course = courses.find((item) => item.id === input.courseId);
+    return {
+      id: input.id || fallbackId || "",
+      courseId: input.courseId,
+      title: input.title,
+      city: input.city,
+      venue: input.venue,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      password: input.password,
+      manualStatus: input.manualStatus || "active",
+      computedStatus: eventComputedStatus(input.startsAt, input.endsAt, input.manualStatus || "active"),
+      studentCount: input.studentCount || 0,
+      course: course ? { courseCode: course.courseCode, title: course.title, version: course.version } : input.course
+    };
+  }
+
+  function eventComputedStatus(startsAt: string, endsAt: string, manualStatus: string) {
+    const now = Date.now();
+    if (manualStatus !== "active") return manualStatus;
+    if (now < new Date(startsAt).getTime()) return "not_started";
+    if (now > new Date(endsAt).getTime()) return "ended";
+    return "active";
   }
 
   function editEvent(item: EventItem) {
@@ -305,14 +392,17 @@ export default function AdminPage() {
   async function importStudents(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
     if (!selectedEvent) return;
-    const response = await fetch(`/api/admin/events/${selectedEvent}/students`, { method: "POST", body: new FormData(form.currentTarget) });
+    const eventId = selectedEvent;
+    const response = await fetch(`/api/admin/events/${eventId}/students`, { method: "POST", body: new FormData(form.currentTarget) });
     const result = await response.json();
     setMessage(response.ok ? `已导入 ${result.count} 个手机号，异常 ${result.invalid.length} 个` : result.error || "导入失败");
-    if (response.ok) form.currentTarget.reset();
-    await refresh();
     if (response.ok) {
-      const studentResponse = await fetch(`/api/admin/events/${selectedEvent}/students`, { cache: "no-store" });
-      if (studentResponse.ok) setStudents((await studentResponse.json()).students || []);
+      form.currentTarget.reset();
+      setEvents((items) => items.map((item) => (item.id === eventId ? { ...item, studentCount: result.count } : item)));
+    }
+    await refresh(eventId);
+    if (response.ok) {
+      await refreshStudentsForEvent(eventId);
     }
   }
 

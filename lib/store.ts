@@ -131,15 +131,33 @@ export async function createCourse(input: { courseCode: string; title: string; v
 
 export async function deleteCourse(courseId: string) {
   const events = await rawEvents();
-  if (events.some((event) => event.courseId === courseId)) {
-    throw new Error("该课程版本已被课程事件使用，不能直接删除。请先删除或结束相关课程事件。");
+  if (events.some((event) => event.courseId === courseId && event.manualStatus !== "archived")) {
+    throw new Error("该课程版本已被当前课程事件使用，不能直接删除。请先归档相关课程事件。");
   }
+  const archivedEventIds = events.filter((event) => event.courseId === courseId).map((event) => event.id);
   if (supabaseConfigured()) {
-    const { error } = await supabase().from("courses").delete().eq("id", courseId);
+    const client = supabase();
+    if (archivedEventIds.length) {
+      const sessionResult = await client.from("student_sessions").delete().in("event_id", archivedEventIds);
+      if (sessionResult.error) throw sessionResult.error;
+      const logResult = await client.from("access_logs").delete().in("event_id", archivedEventIds);
+      if (logResult.error) throw logResult.error;
+      const studentResult = await client.from("event_students").delete().in("event_id", archivedEventIds);
+      if (studentResult.error) throw studentResult.error;
+      const eventResult = await client.from("events").delete().in("id", archivedEventIds);
+      if (eventResult.error) throw eventResult.error;
+    }
+    const { error } = await client.from("courses").delete().eq("id", courseId);
     if (error) throw error;
     return;
   }
   const data = await readLocal();
+  if (archivedEventIds.length) {
+    data.studentSessions = data.studentSessions.filter((session) => !archivedEventIds.includes(session.eventId));
+    data.accessLogs = data.accessLogs.filter((log) => !archivedEventIds.includes(log.eventId));
+    data.eventStudents = data.eventStudents.filter((student) => !archivedEventIds.includes(student.eventId));
+    data.events = data.events.filter((event) => !archivedEventIds.includes(event.id));
+  }
   data.courses = data.courses.filter((course) => course.id !== courseId);
   data.materials = data.materials.filter((material) => material.courseId !== courseId);
   await writeLocal(data);
