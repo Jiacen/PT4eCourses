@@ -19,9 +19,9 @@ npm.cmd run dev
 - 学员端：`http://localhost:3000`
 - 管理后台：`http://localhost:3000/admin`
 
-如果企业网络只允许 80/443，项目内有 `start-dev-80.cmd`，但本地 80 端口可能被 IIS 占用，需要管理员权限先停 IIS。
+项目内保留 `start-dev-80.cmd`，仅用于本机临时占用 80 端口测试。端口访问异常通常是服务没有常驻运行、80 端口被占用或反向代理未配置好，不应默认判断为企业网络封端口。
 
-正式云端部署时，不建议让 Next.js 直接占用 80/443。推荐让应用运行在内部大端口，例如 `3000` 或 `3001`，外层用 Nginx、IIS 或负载均衡代理到公网 `80/443`。
+正式云端部署时，不要让 Next.js 直接占用公网 80/443。当前确定方案是：Next.js 在 Ubuntu 内部端口运行，例如 `3000`，外层用 Nginx 代理到公网 `80/443`。
 
 ## 技术栈
 
@@ -30,17 +30,50 @@ npm.cmd run dev
 - TypeScript
 - 本地试用数据：`data/store.json`
 - PDF 私有文件目录：`private_uploads/`
-- 可选数据库：Supabase Postgres
+- 正式数据库：Supabase 免费版 Postgres
 - Excel 解析：`exceljs`
 - PDF 查看：`pdfjs-dist`
 
 未配置 Supabase 环境变量时，系统会自动使用本地 JSON 数据。
+
+当前项目不支持直接配置普通 PostgreSQL `DATABASE_URL`。如果以后要使用自建 PostgreSQL，需要改造 `lib/store.ts` 数据访问层。
 
 Supabase 建表脚本在：
 
 ```text
 supabase-schema.sql
 ```
+
+## 最终部署方案
+
+当前初版上线方案已经确定：
+
+- 云服务器使用阿里云 Ubuntu，无图形界面不影响后台上传 PDF。
+- Next.js 应用在服务器内部端口常驻运行，例如 `3000`。
+- 公网 `80/443` 由 Nginx 反向代理到 Next.js。
+- 数据库使用 Supabase 免费版 Postgres。
+- PDF 文件保存在服务器本地 `private_uploads/`，绝不放入数据库。
+- 当前代码不使用 Supabase Storage。
+- 未配置 Supabase 时，仅用于本地试用的 `data/store.json` 会自动接管数据读写。
+
+生产环境 `.env.local` 至少需要：
+
+```text
+ADMIN_PASSWORD=生产后台密码
+SESSION_SECRET=一串足够长的随机字符串
+NEXT_PUBLIC_SUPABASE_URL=Supabase Project URL
+SUPABASE_SERVICE_ROLE_KEY=Supabase service role key
+```
+
+`SUPABASE_SERVICE_ROLE_KEY` 只能保存在服务器环境变量中，不要写入公开文档、前端代码或客户端。
+
+Nginx 需要允许 PDF 上传体积，例如：
+
+```nginx
+client_max_body_size 200m;
+```
+
+`private_uploads/` 是业务数据目录，不是构建产物。部署、迁移或清理时不要删除该目录。
 
 ## 重要业务规则
 
@@ -91,6 +124,12 @@ supabase-schema.sql
 - 学员端允许截图，但页面有动态水印。
 - 不提供 PDF 下载按钮。
 
+### 访问日志
+
+- `access_logs` 只需要保留最近 90 天。
+- 后续新增维护脚本或定时任务时，只能清理 90 天以前的访问日志。
+- 日志清理只针对数据库记录，不得删除 PDF 文件。
+
 ## 关键文件
 
 - `app/page.tsx`：学员端首页和 PDF 查看入口
@@ -122,6 +161,9 @@ npm.cmd run dev
 ## 开发约束
 
 - 不要把 PDF 放到 `public/` 或任何可直接下载的静态目录。
+- 不要把 PDF 放入 Supabase 数据库或其他数据库字段。
+- 不要在当前阶段改用 Supabase Storage，除非用户明确要求。
+- 不要在当前阶段改成自建 PostgreSQL，除非用户明确要求并接受改造数据访问层。
 - 不要绕过后端鉴权接口读取教材。
 - 不要把学员端改成 `/student`，学员端就是首页 `/`。
 - 不要把后台拆成单独项目，当前阶段前后台合并在同一项目。
