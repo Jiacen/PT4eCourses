@@ -1,0 +1,620 @@
+[
+  {
+    "code": "F4011（新)",
+    "title": "基于价值流的生产管理体系构建",
+    "days": 2,
+    "price": 9200
+  },
+  {
+    "code": "F4012（新)",
+    "title": "基于数字化的设备生命周期管理",
+    "days": 2,
+    "price": 9200
+  },
+  {
+    "code": "F4025",
+    "title": "自动化领域中的数字化技术导论",
+    "days": 2,
+    "price": 4000
+  },
+  {
+    "code": "F4005",
+    "title": "TIA博途的数字化工程应用",
+    "days": 5,
+    "price": 8400
+  },
+  {
+    "code": "F4023",
+    "title": "基于TIA Portal的项目标准化",
+    "days": 3,
+    "price": 5800
+  },
+  {
+    "code": "F4013（新)",
+    "title": "TIA100西门子标准化项目实践",
+    "days": 5,
+    "price": 9000
+  },
+  {
+    "code": "F4032",
+    "title": "TIA Portal Openness 编程",
+    "days": 4,
+    "price": 7300
+  },
+  {
+    "code": "F4022",
+    "title": "自动工程-控制程序和人机界面的自动生成",
+    "days": 3,
+    "price": 5300
+  },
+  {
+    "code": "A7825",
+    "title": "TIA Portal团队工程组态",
+    "days": 2,
+    "price": 3600
+  },
+  {
+    "code": "F4024",
+    "title": "虚拟调试（NX MCD、SIMIT和TIA博途）",
+    "days": 4,
+    "price": 6800
+  },
+  {
+    "code": "F4031",
+    "title": "SIMIT仿真技术",
+    "days": 3,
+    "price": 5300
+  },
+  {
+    "code": "F4034",
+    "title": "西门子工业边缘系统架构及应用（SIMATIC Edge）",
+    "days": 3,
+    "price": 5800
+  },
+  {
+    "code": "F4033",
+    "title": "OPC UA 面向SIMATIC 控制器的应用",
+    "days": 3,
+    "price": 5300
+  },
+  {
+    "code": "A7414",
+    "title": "RFID无线射频识别系统",
+    "days": 3,
+    "price": 5300
+  },
+  {
+    "code": "A7835",
+    "title": "工业信息安全基础",
+    "days": 2,
+    "price": 4000
+  },
+  {
+    "code": "F4014（新)",
+    "title": "IIOT工业物联网应用实践",
+    "days": 2,
+    "price": 7000
+  },
+  {
+    "code": "F4015（新)",
+    "title": "数据分析基础",
+    "days": 2,
+    "price": 7000
+  },
+  {
+    "code": "F4016（新)",
+    "title": "基于数据分析的预测应用实践",
+    "days": 2,
+    "price": 7000
+  },
+  {
+    "code": "A7811",
+    "title": "SIMATIC S7-1500 系统、维护与编程综合课程（基于 TIA 博途）",
+    "days": 10,
+    "price": 13000
+  },
+  {
+    "code": "A7811CP",
+    "title": "西门子自动化维护工程师基础认证考试（基于 TIA 博途）",
+    "days": 4,
+    "price": 1200
+  },
+  {
+    "code": "A7812",
+    "title": "SIMATIC S7-1500 高级维护课程（基于 TIA 博途）",
+    "days": 5,
+    "price": 7200
+  },
+  {
+    "code": "A7812CP",
+    "title": "西门子自动化维护工程师认证考试（基于 TIA 博途）",
+    "days": 5,
+    "price": 1500
+  },
+  {
+    "code": "A7813",
+    "title": "SIMATIC S7-1500 高级编程课程（基于 TIA 博途）",
+    "days": 8,
+    "price": 11000
+  },
+  {
+    "code": "A7813CP",
+    "title": "西门子S7系统开发工程师认证考试（基于 TIA 博途）",
+    "days": 5,
+    "price": 1500
+  },
+  {
+    "code": "A7816",
+    "title": "SIMATIC S7-1500 与TIA Portal（基于 TIA 博途）升级课程",
+    "days": 5,
+    "price": 7800
+  },
+  {
+    "code": "A7821",
+    "title": "SIMATIC S7-SCL结构化控制语言编程（基于 TIA 博途）",
+    "days": 4,
+    "price": 5800
+  },
+  {
+    "code": "A7822",
+    "title": "SIMATIC S7-GRAPH 顺序控制编程（基于 TIA 博途）",
+    "days": 3,
+    "price": 4500
+  },
+  {
+    "code": "A7823",
+    "title": "SIMATIC S7-1500F 分布式安全系统的调试与编程（基于 TIA 博途）",
+    "days": 4,
+    "price": 5800
+  },
+  {
+    "code": "A7823CP",
+    "title": "SIMATIC S7-1500F 分布式安全系统调试与编程工程师认证考试",
+    "days": 2,
+    "price": 800
+  },
+  {
+    "code": "A7831",
+    "title": "PROFINET/工业以太网系统课程（基于 TIA 博途）",
+    "days": 5,
+    "price": 7000
+  },
+  {
+    "code": "A7115",
+    "title": "SIMATIC S7-1200 系统课程（基于 TIA 博途）",
+    "days": 5,
+    "price": 6000
+  },
+  {
+    "code": "A7851",
+    "title": "SIMATIC WinCC SCADA 系统课程（基于 TIA 博途）",
+    "days": 5,
+    "price": 7200
+  },
+  {
+    "code": "A7852",
+    "title": "SIMATIC WinCC 操作员面板系统课程（基于 TIA 博途）",
+    "days": 5,
+    "price": 6900
+  },
+  {
+    "code": "A7855",
+    "title": "SIMATIC WinCC Unified及Unified精智面板系统课程",
+    "days": 5,
+    "price": 7200
+  },
+  {
+    "code": "A7856",
+    "title": "基于PC系统的SIMATIC WinCC Unified课程",
+    "days": 5,
+    "price": 7500
+  },
+  {
+    "code": "A7857",
+    "title": "SIMATIC WinCC Unified PC宝马定制课程",
+    "days": 2,
+    "price": 5000
+  },
+  {
+    "code": "A7431",
+    "title": "BRAUMAT/SISTAR V8系统课程",
+    "days": 5,
+    "price": 8500
+  },
+  {
+    "code": "A7111",
+    "title": "SIMATIC S7-300/400 系统、维护与编程综合课程（基于STEP7 V5.x）",
+    "days": 10,
+    "price": 12000
+  },
+  {
+    "code": "A7112",
+    "title": "SIMATIC S7 高级维护课程（基于STEP7 V5.x）",
+    "days": 7,
+    "price": 9000
+  },
+  {
+    "code": "A7113",
+    "title": "SIMATIC S7 高级编程课程（基于STEP7 V5.x）",
+    "days": 8,
+    "price": 10000
+  },
+  {
+    "code": "A7122",
+    "title": "SIMATIC S7 分布式安全系统的调试与编程（基于STEP7 V5.x）",
+    "days": 3,
+    "price": 4300
+  },
+  {
+    "code": "A1474",
+    "title": "SIMATIC S7-GRAPH 顺序控制编程",
+    "days": 3,
+    "price": 4200
+  },
+  {
+    "code": "A1480",
+    "title": "SIMATIC S7-SCL 结构化控制语言编程",
+    "days": 2,
+    "price": 2800
+  },
+  {
+    "code": "A7225",
+    "title": "PROFINET/工业以太网系统课程",
+    "days": 5,
+    "price": 6300
+  },
+  {
+    "code": "A1479",
+    "title": "WinCC 系统课程",
+    "days": 7,
+    "price": 8500
+  },
+  {
+    "code": "A1501",
+    "title": "SIMATIC PCS7 系统课程",
+    "days": 10,
+    "price": 12400
+  },
+  {
+    "code": "A1503",
+    "title": "SIMATIC PCS7 高级系统课程",
+    "days": 10,
+    "price": 13400
+  },
+  {
+    "code": "A7121",
+    "title": "SIMATIC PCS7 过程安全(SIS)系统课程",
+    "days": 4,
+    "price": 5600
+  },
+  {
+    "code": "A1507",
+    "title": "过程自动化中的SIMIT仿真技术",
+    "days": 3,
+    "price": 5200
+  },
+  {
+    "code": "A7501",
+    "title": "SIMATIC PCS neo 基础课程",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "A7502",
+    "title": "SIMATIC PCS neo 升级课程",
+    "days": 4,
+    "price": 5600
+  },
+  {
+    "code": "D7401",
+    "title": "通用变频器技术与技能基础",
+    "days": 5,
+    "price": 7500
+  },
+  {
+    "code": "D7212",
+    "title": "SINAMICS S120 服务与调试课程-伺服控制(基于Starter)",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "D7232",
+    "title": "SINAMICS S120 服务与调试课程-伺服控制(基于TIA博途StartDrive）",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "D7213",
+    "title": "SINAMICS S120 CM 柜式模块服务与调试课程-矢量控制(基于Starter)",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "D7233",
+    "title": "SINAMICS S120 CM 柜式模块服务与调试课程-矢量控制(基于TIA博途StartDrive）",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "D7219",
+    "title": "SINAMICS S120 诊断与维护课程(基于Starter)",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "D7239",
+    "title": "SINAMICS S120 诊断与维护课程(基于TIA博途StartDrive）",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "D7223",
+    "title": "SINAMICS S120 驱动安全集成",
+    "days": 4,
+    "price": 5500
+  },
+  {
+    "code": "D7210",
+    "title": "SINAMICS G120 服务与调试课程",
+    "days": 3,
+    "price": 4000
+  },
+  {
+    "code": "D7227",
+    "title": "SINAMICS G120 服务与调试高级课程",
+    "days": 3,
+    "price": 4000
+  },
+  {
+    "code": "D7310",
+    "title": "SINAMICS V90 服务与调试课程",
+    "days": 2,
+    "price": 2700
+  },
+  {
+    "code": "D7311",
+    "title": "SINAMICS S210 服务与调试课程",
+    "days": 2,
+    "price": 2700
+  },
+  {
+    "code": "D7312",
+    "title": "SINAMICS S200 服务与调试课程",
+    "days": 3,
+    "price": 4000
+  },
+  {
+    "code": "D7111",
+    "title": "SINAMICS DCM (6RA80)直流传动装置服务与调试课程",
+    "days": 5,
+    "price": 6800
+  },
+  {
+    "code": "T8411",
+    "title": "SINUMERIK ONE 维修与调整",
+    "days": 10,
+    "price": 13000
+  },
+  {
+    "code": "T8412",
+    "title": "SINUMERIK ONE 升级课程",
+    "days": 5,
+    "price": 8000
+  },
+  {
+    "code": "T8401",
+    "title": "SINUMERIK 840D SL 维修与调整",
+    "days": 10,
+    "price": 12400
+  },
+  {
+    "code": "T8402",
+    "title": "SINUMERIK 840D SL / 840D PLC基础应用",
+    "days": 5,
+    "price": 6100
+  },
+  {
+    "code": "T8403",
+    "title": "SINUMERIK 840D SL 安全集成的组态与调试",
+    "days": 5,
+    "price": 7500
+  },
+  {
+    "code": "T8404",
+    "title": "SINUMERIK 840D SL 刀具管理功能调试及维护",
+    "days": 4,
+    "price": 6800
+  },
+  {
+    "code": "T8407",
+    "title": "SINUMERIK 840D SL 维修与调整高级课程",
+    "days": 5,
+    "price": 7500
+  },
+  {
+    "code": "T8408",
+    "title": "SINUMERIK ONE/840D SL 操作与编程",
+    "days": 5,
+    "price": 6500
+  },
+  {
+    "code": "T8409",
+    "title": "SINUMERIK ONE/840D SL NC高级编程",
+    "days": 5,
+    "price": 7500
+  },
+  {
+    "code": "A7824（新)",
+    "title": "SIMATIC S7-1500/1500T 运动控制系统调试课程",
+    "days": 5,
+    "price": 7500
+  },
+  {
+    "code": "A7826（新)",
+    "title": "SIMATIC S7-1500T 运动控制系统高级调试课程",
+    "days": 5,
+    "price": 7800
+  },
+  {
+    "code": "A3101",
+    "title": "SIMOTION 运动控制系统的编程与调试",
+    "days": 5,
+    "price": 7200
+  },
+  {
+    "code": "A3102",
+    "title": "SIMOTION 运动控制系统的高级编程",
+    "days": 5,
+    "price": 7200
+  },
+  {
+    "code": "A3108",
+    "title": "SIMOTION 运动控制系统维护课程",
+    "days": 5,
+    "price": 7200
+  },
+  {
+    "code": "A7241",
+    "title": "西门子工业以太网络基础培训",
+    "days": 2,
+    "price": 3600
+  },
+  {
+    "code": "A7242",
+    "title": "基于西门子SCALANCE的工业网络交换和路由技术",
+    "days": 5,
+    "price": 9000
+  },
+  {
+    "code": "A7243",
+    "title": "基于西门子SCALANCE的工业安全技术",
+    "days": 3,
+    "price": 5500
+  },
+  {
+    "code": "A7244",
+    "title": "工业网络中的无线局域网技术",
+    "days": 3,
+    "price": 5500
+  },
+  {
+    "code": "A7245",
+    "title": "工业射频识别(RFID)超高频(UHF)技术",
+    "days": 4,
+    "price": 7200
+  },
+  {
+    "code": "A7246",
+    "title": "基于西门子SCALANCE的工业网络监视与管理",
+    "days": 4,
+    "price": 7200
+  },
+  {
+    "code": "F5501",
+    "title": "工厂仿真（Plant Simulation）",
+    "days": 5,
+    "price": 12500
+  },
+  {
+    "code": "F5502",
+    "title": "工艺规划基础（Process Designer）",
+    "days": 2,
+    "price": 5000
+  },
+  {
+    "code": "F5503",
+    "title": "工艺仿真（Process Simulation）",
+    "days": 4,
+    "price": 10000
+  },
+  {
+    "code": "F5401",
+    "title": "Teamcenter基础",
+    "days": 5,
+    "price": 12500
+  },
+  {
+    "code": "F5421",
+    "title": "装配过程规划（中级）",
+    "days": 5,
+    "price": 12500
+  },
+  {
+    "code": "F5422",
+    "title": "使用 Easy Plan 进行 BTO/BTS/CTS 的多结构管理和工艺规划（中级）",
+    "days": 3,
+    "price": 7500
+  },
+  {
+    "code": "F5441",
+    "title": "Teamcenter 业务建模器管理（高级）",
+    "days": 5,
+    "price": 12500
+  },
+  {
+    "code": "F5442",
+    "title": "在 Teamcenter 中的管理类数据管理（高级）",
+    "days": 4,
+    "price": 10000
+  },
+  {
+    "code": "F5443",
+    "title": "在 Active Workspace 中的管理类数据管理（高级）",
+    "days": 3,
+    "price": 7500
+  },
+  {
+    "code": "V1011",
+    "title": "VASS V5 基本原理, Profinet & Safe基础课程",
+    "days": 5,
+    "price": 7000
+  },
+  {
+    "code": "V1012",
+    "title": "VASS V5 程序和顺控高级课程1阶",
+    "days": 5,
+    "price": 7000
+  },
+  {
+    "code": "V1013",
+    "title": "VASS V5 编程和人机界面高级课程2阶",
+    "days": 5,
+    "price": 7000
+  },
+  {
+    "code": "V1014",
+    "title": "VASS V6 标准维护课程",
+    "days": 5,
+    "price": 7000
+  },
+  {
+    "code": "V1021",
+    "title": "VASS V5 OEM培训课程",
+    "days": 4.5,
+    "price": 7000
+  },
+  {
+    "code": "V1022",
+    "title": "VASS V6 OEM 升级课程",
+    "days": 2,
+    "price": 3000
+  },
+  {
+    "code": "V1023",
+    "title": "VASS V6 OEM 课程",
+    "days": 5,
+    "price": 7000
+  },
+  {
+    "code": "V2006",
+    "title": "integra 6/7 标准培训",
+    "days": 10,
+    "price": 13800
+  },
+  {
+    "code": "V3001",
+    "title": "面向特定车厂的西门子自动化标准定制课程",
+    "days": 4,
+    "price": 6400
+  }
+]

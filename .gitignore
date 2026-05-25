@@ -1,0 +1,14 @@
+.next/
+node_modules/
+.gitdir/
+.git-unusable-initial/
+.env
+.env*.local
+.npm-cache/
+data/
+private_uploads/
+npm-debug.log*
+*.log
+.vercel/
+out/
+dist/

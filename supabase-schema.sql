@@ -1,0 +1,59 @@
+create table if not exists courses (
+  id text primary key,
+  course_code text not null default '',
+  title text not null,
+  version text not null default '',
+  days numeric,
+  price numeric,
+  description text,
+  created_at timestamptz not null default now()
+);
+
+alter table courses add column if not exists course_code text not null default '';
+alter table courses add column if not exists version text not null default '';
+alter table courses add column if not exists days numeric;
+alter table courses add column if not exists price numeric;
+
+create table if not exists materials (
+  id text primary key,
+  course_id text not null references courses(id) on delete cascade,
+  title text not null,
+  file_name text not null,
+  file_path text not null,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists events (
+  id text primary key,
+  course_id text not null references courses(id),
+  title text not null,
+  city text,
+  venue text,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  password text not null,
+  manual_status text not null default 'active',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists event_students (
+  id text primary key,
+  event_id text not null references events(id) on delete cascade,
+  phone text not null,
+  name text,
+  note text,
+  created_at timestamptz not null default now(),
+  unique(event_id, phone)
+);
+
+create table if not exists access_logs (
+  id text primary key,
+  event_id text not null references events(id) on delete cascade,
+  phone text not null,
+  material_id text,
+  action text not null,
+  ip text,
+  user_agent text,
+  created_at timestamptz not null default now()
+);

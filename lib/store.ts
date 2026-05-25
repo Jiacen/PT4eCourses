@@ -1,0 +1,371 @@
+import fs from "fs/promises";
+import path from "path";
+import { createClient } from "@supabase/supabase-js";
+import type { AccessLog, Course, CourseEvent, EventStudent, Material, StoreData } from "./types";
+import { eventComputedStatus, id, nowIso } from "./utils";
+
+const dataFile = path.join(process.cwd(), "data", "store.json");
+
+const emptyData: StoreData = {
+  courses: [],
+  materials: [],
+  events: [],
+  eventStudents: [],
+  accessLogs: []
+};
+
+function supabaseConfigured() {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+function supabase() {
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false }
+  });
+}
+
+async function readLocal(): Promise<StoreData> {
+  try {
+    return JSON.parse(await fs.readFile(dataFile, "utf8")) as StoreData;
+  } catch {
+    return emptyData;
+  }
+}
+
+async function writeLocal(data: StoreData) {
+  await fs.mkdir(path.dirname(dataFile), { recursive: true });
+  await fs.writeFile(dataFile, JSON.stringify(data, null, 2));
+}
+
+function fromDbCourse(row: any): Course {
+  return {
+    id: row.id,
+    courseCode: row.course_code || "",
+    title: row.title,
+    version: row.version || row.description || "",
+    days: row.days,
+    price: row.price,
+    description: row.description,
+    createdAt: row.created_at
+  };
+}
+
+function fromDbMaterial(row: any): Material {
+  return {
+    id: row.id,
+    courseId: row.course_id,
+    title: row.title,
+    fileName: row.file_name,
+    filePath: row.file_path,
+    sortOrder: row.sort_order,
+    createdAt: row.created_at
+  };
+}
+
+function fromDbEvent(row: any): CourseEvent {
+  return {
+    id: row.id,
+    courseId: row.course_id,
+    title: row.title,
+    city: row.city,
+    venue: row.venue,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    password: row.password,
+    manualStatus: row.manual_status,
+    createdAt: row.created_at
+  };
+}
+
+function fromDbStudent(row: any): EventStudent {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    phone: row.phone,
+    name: row.name,
+    note: row.note,
+    createdAt: row.created_at
+  };
+}
+
+export async function listCourses() {
+  if (supabaseConfigured()) {
+    const { data, error } = await supabase().from("courses").select("*").order("created_at", { ascending: false });
+    if (error) throw error;
+    return data.map(fromDbCourse);
+  }
+  return (await readLocal()).courses.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createCourse(input: { courseCode: string; title: string; version: string; days?: number | null; price?: number | null; description?: string }) {
+  const course: Course = {
+    id: id("course"),
+    courseCode: input.courseCode,
+    title: input.title,
+    version: input.version,
+    days: input.days ?? null,
+    price: input.price ?? null,
+    description: input.description || null,
+    createdAt: nowIso()
+  };
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("courses").insert({
+      id: course.id,
+      course_code: course.courseCode,
+      title: course.title,
+      version: course.version,
+      days: course.days,
+      price: course.price,
+      description: course.description,
+      created_at: course.createdAt
+    });
+    if (error) throw error;
+    return course;
+  }
+  const data = await readLocal();
+  data.courses.push(course);
+  await writeLocal(data);
+  return course;
+}
+
+export async function deleteCourse(courseId: string) {
+  const events = await rawEvents();
+  if (events.some((event) => event.courseId === courseId)) {
+    throw new Error("该课程版本已被课程事件使用，不能直接删除。请先删除或结束相关课程事件。");
+  }
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("courses").delete().eq("id", courseId);
+    if (error) throw error;
+    return;
+  }
+  const data = await readLocal();
+  data.courses = data.courses.filter((course) => course.id !== courseId);
+  data.materials = data.materials.filter((material) => material.courseId !== courseId);
+  await writeLocal(data);
+}
+
+export async function listMaterials(courseId?: string) {
+  if (supabaseConfigured()) {
+    let query = supabase().from("materials").select("*").order("sort_order", { ascending: true });
+    if (courseId) query = query.eq("course_id", courseId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data.map(fromDbMaterial);
+  }
+  const data = await readLocal();
+  return data.materials
+    .filter((item) => !courseId || item.courseId === courseId)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function createMaterial(input: Omit<Material, "id" | "createdAt">) {
+  const material: Material = { id: id("mat"), createdAt: nowIso(), ...input };
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("materials").insert({
+      id: material.id,
+      course_id: material.courseId,
+      title: material.title,
+      file_name: material.fileName,
+      file_path: material.filePath,
+      sort_order: material.sortOrder,
+      created_at: material.createdAt
+    });
+    if (error) throw error;
+    return material;
+  }
+  const data = await readLocal();
+  data.materials.push(material);
+  await writeLocal(data);
+  return material;
+}
+
+export async function updateMaterialFile(materialId: string, input: { fileName: string; filePath: string }) {
+  if (supabaseConfigured()) {
+    const { error } = await supabase()
+      .from("materials")
+      .update({ file_name: input.fileName, file_path: input.filePath })
+      .eq("id", materialId);
+    if (error) throw error;
+    return;
+  }
+  const data = await readLocal();
+  const material = data.materials.find((item) => item.id === materialId);
+  if (material) {
+    material.fileName = input.fileName;
+    material.filePath = input.filePath;
+  }
+  await writeLocal(data);
+}
+
+export async function listEvents() {
+  const [events, courses, students] = await Promise.all([rawEvents(), listCourses(), listEventStudents()]);
+  return events
+    .map((event) => ({
+      ...event,
+      course: courses.find((course) => course.id === event.courseId),
+      studentCount: students.filter((student) => student.eventId === event.id).length,
+      computedStatus: eventComputedStatus(event)
+    }))
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+}
+
+async function rawEvents() {
+  if (supabaseConfigured()) {
+    const { data, error } = await supabase().from("events").select("*").order("starts_at", { ascending: false });
+    if (error) throw error;
+    return data.map(fromDbEvent);
+  }
+  return (await readLocal()).events;
+}
+
+export async function createEvent(input: Omit<CourseEvent, "id" | "createdAt" | "manualStatus">) {
+  const event: CourseEvent = { ...input, id: id("event"), manualStatus: "active", createdAt: nowIso() };
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("events").insert({
+      id: event.id,
+      course_id: event.courseId,
+      title: event.title,
+      city: event.city,
+      venue: event.venue,
+      starts_at: event.startsAt,
+      ends_at: event.endsAt,
+      password: event.password,
+      manual_status: event.manualStatus,
+      created_at: event.createdAt
+    });
+    if (error) throw error;
+    return event;
+  }
+  const data = await readLocal();
+  data.events.push(event);
+  await writeLocal(data);
+  return event;
+}
+
+export async function setEventStatus(eventId: string, manualStatus: CourseEvent["manualStatus"]) {
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("events").update({ manual_status: manualStatus }).eq("id", eventId);
+    if (error) throw error;
+    return;
+  }
+  const data = await readLocal();
+  const event = data.events.find((item) => item.id === eventId);
+  if (event) event.manualStatus = manualStatus;
+  await writeLocal(data);
+}
+
+export async function listEventStudents(eventId?: string) {
+  if (supabaseConfigured()) {
+    let query = supabase().from("event_students").select("*").order("created_at", { ascending: false });
+    if (eventId) query = query.eq("event_id", eventId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data.map(fromDbStudent);
+  }
+  const data = await readLocal();
+  return data.eventStudents.filter((student) => !eventId || student.eventId === eventId);
+}
+
+export async function replaceEventStudents(eventId: string, students: Array<{ phone: string; name?: string; note?: string }>) {
+  const rows: EventStudent[] = students.map((student) => ({
+    id: id("stu"),
+    eventId,
+    phone: student.phone,
+    name: student.name || null,
+    note: student.note || null,
+    createdAt: nowIso()
+  }));
+  if (supabaseConfigured()) {
+    const client = supabase();
+    const deleteResult = await client.from("event_students").delete().eq("event_id", eventId);
+    if (deleteResult.error) throw deleteResult.error;
+    if (!rows.length) return rows;
+    const { error } = await client.from("event_students").insert(
+      rows.map((row) => ({
+        id: row.id,
+        event_id: row.eventId,
+        phone: row.phone,
+        name: row.name,
+        note: row.note,
+        created_at: row.createdAt
+      }))
+    );
+    if (error) throw error;
+    return rows;
+  }
+  const data = await readLocal();
+  data.eventStudents = data.eventStudents.filter((student) => student.eventId !== eventId).concat(rows);
+  await writeLocal(data);
+  return rows;
+}
+
+export async function findStudentEvents(phone: string, password: string) {
+  const [events, students] = await Promise.all([rawEvents(), listEventStudents()]);
+  const boundEventIds = new Set(students.filter((student) => student.phone === phone).map((student) => student.eventId));
+  return events.filter((event) => boundEventIds.has(event.id) && event.password === password && eventComputedStatus(event) === "active");
+}
+
+export async function getStudentContext(phone: string, eventId: string) {
+  const [events, students, courses, materials] = await Promise.all([rawEvents(), listEventStudents(eventId), listCourses(), listMaterials()]);
+  const event = events.find((item) => item.id === eventId);
+  const bound = students.some((student) => student.phone === phone);
+  if (!event || !bound || eventComputedStatus(event) !== "active") return null;
+  const course = courses.find((item) => item.id === event.courseId);
+  return {
+    phone,
+    event,
+    course,
+    materials: materials.filter((material) => material.courseId === event.courseId).sort((a, b) => a.sortOrder - b.sortOrder)
+  };
+}
+
+export async function getMaterialForStudent(phone: string, eventId: string, materialId: string) {
+  const context = await getStudentContext(phone, eventId);
+  if (!context) return null;
+  const material = context.materials.find((item) => item.id === materialId);
+  if (!material) return null;
+  return { context, material };
+}
+
+export async function logAccess(input: Omit<AccessLog, "id" | "createdAt">) {
+  const log: AccessLog = { id: id("log"), createdAt: nowIso(), ...input };
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("access_logs").insert({
+      id: log.id,
+      event_id: log.eventId,
+      phone: log.phone,
+      material_id: log.materialId,
+      action: log.action,
+      ip: log.ip,
+      user_agent: log.userAgent,
+      created_at: log.createdAt
+    });
+    if (error) throw error;
+    return log;
+  }
+  const data = await readLocal();
+  data.accessLogs.push(log);
+  await writeLocal(data);
+  return log;
+}
+
+export async function listLogs(eventId?: string) {
+  if (supabaseConfigured()) {
+    let query = supabase().from("access_logs").select("*").order("created_at", { ascending: false }).limit(200);
+    if (eventId) query = query.eq("event_id", eventId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data.map((row: any) => ({
+      id: row.id,
+      eventId: row.event_id,
+      phone: row.phone,
+      materialId: row.material_id,
+      action: row.action,
+      ip: row.ip,
+      userAgent: row.user_agent,
+      createdAt: row.created_at
+    })) as AccessLog[];
+  }
+  const data = await readLocal();
+  return data.accessLogs.filter((log) => !eventId || log.eventId === eventId).slice(-200).reverse();
+}

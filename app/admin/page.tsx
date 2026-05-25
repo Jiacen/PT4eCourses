@@ -1,0 +1,474 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+
+type Course = { id: string; courseCode: string; title: string; version: string; days?: number | null; price?: number | null; description?: string; materials: Material[] };
+type CatalogCourse = { code: string; title: string; days: number; price: number | null };
+type Material = { id: string; title: string; fileName: string; sortOrder: number };
+type EventItem = {
+  id: string;
+  title: string;
+  city?: string;
+  venue?: string;
+  startsAt: string;
+  endsAt: string;
+  password: string;
+  manualStatus: string;
+  computedStatus: string;
+  studentCount: number;
+  course?: { title: string };
+};
+type LogItem = { id: string; phone: string; action: string; materialId?: string; createdAt: string; ip?: string };
+
+export default function AdminPage() {
+  const [password, setPassword] = useState("");
+  const [authed, setAuthed] = useState(false);
+  const [tab, setTab] = useState<"materials" | "events">("materials");
+  const [courseCode, setCourseCode] = useState("");
+  const [version, setVersion] = useState("");
+  const [catalogMatches, setCatalogMatches] = useState<CatalogCourse[]>([]);
+  const [selectedFileCount, setSelectedFileCount] = useState(0);
+  const [selectedFileNames, setSelectedFileNames] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [logs, setLogs] = useState<LogItem[]>([]);
+  const [message, setMessage] = useState("");
+  const [selectedEvent, setSelectedEvent] = useState("");
+
+  async function refresh() {
+    const [courseRes, eventRes, logRes] = await Promise.all([
+      fetch("/api/admin/courses", { cache: "no-store" }),
+      fetch("/api/admin/events", { cache: "no-store" }),
+      fetch("/api/admin/logs", { cache: "no-store" })
+    ]);
+    if (courseRes.status === 401 || eventRes.status === 401) {
+      setAuthed(false);
+      return;
+    }
+    setAuthed(true);
+    setCourses((await courseRes.json()).courses);
+    const eventData = await eventRes.json();
+    setEvents(eventData.events);
+    setSelectedEvent((value) => value || eventData.events[0]?.id || "");
+    setLogs((await logRes.json()).logs);
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  useEffect(() => {
+    if (!authed) return;
+    const timer = window.setTimeout(async () => {
+      const response = await fetch(`/api/admin/courses?lookup=${encodeURIComponent(courseCode)}`, { cache: "no-store" });
+      if (response.ok) setCatalogMatches((await response.json()).courses);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [courseCode, authed]);
+
+  function changeCourseCode(value: string) {
+    if (value !== courseCode) {
+      setVersion("");
+    }
+    setCourseCode(value);
+  }
+
+  async function adminLogin(event: FormEvent) {
+    event.preventDefault();
+    const response = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password })
+    });
+    if (!response.ok) {
+      setMessage("后台密码不正确");
+      return;
+    }
+    setMessage("");
+    await refresh();
+  }
+
+  async function uploadCourseMaterials(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    if (uploading) return;
+    const data = new FormData(form.currentTarget);
+    data.set("courseCode", courseCode);
+    data.set("version", version);
+    const fileInput = form.currentTarget.elements.namedItem("files") as HTMLInputElement | null;
+    const paths = Array.from(fileInput?.files || []).map((file) => {
+      const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+      return relativePath || file.name;
+    });
+    const currentCourse = courses.find((course) => course.courseCode === catalogMatches[0]?.code && course.version === version);
+    const existingMaterialTitles = new Set(currentCourse?.materials.map((material) => material.title) || []);
+    const selectedTitles = paths.map((item) => titleFromSelectedPath(item)).filter(Boolean);
+    const duplicateTitles = selectedTitles.filter((title) => existingMaterialTitles.has(title));
+    if (duplicateTitles.length) {
+      const ok = window.confirm(`检测到 ${duplicateTitles.length} 个同名 PDF 章节，是否覆盖？\n${duplicateTitles.slice(0, 8).join("\n")}`);
+      if (!ok) return;
+      data.set("overwrite", "true");
+    }
+    data.set("paths", JSON.stringify(paths));
+    setUploading(true);
+    try {
+      const response = await fetch("/api/admin/course-upload", { method: "POST", body: data });
+      const result = await response.json();
+      setMessage(
+        response.ok
+          ? `已新增 ${result.materials.length} 个 PDF，覆盖 ${result.overwritten || 0} 个，跳过重复 ${result.skipped || 0} 个`
+          : result.error || "上传失败"
+      );
+      if (response.ok) {
+        form.currentTarget.reset();
+        setCourseCode("");
+        setVersion("");
+        setCatalogMatches([]);
+        setSelectedFileCount(0);
+        setSelectedFileNames([]);
+      }
+    } finally {
+      setUploading(false);
+    }
+    await refresh();
+  }
+
+  function selectCourse(course: Course) {
+    setCourseCode(course.courseCode);
+    setVersion(course.version || "");
+    setCatalogMatches([
+      {
+        code: course.courseCode,
+        title: course.title,
+        days: Number(course.days || 0),
+        price: course.price ?? null
+      }
+    ]);
+    setMessage("已选中课程，可继续上传课件");
+  }
+
+  function titleFromSelectedPath(filePath: string) {
+    const parts = filePath.replace(/\\/g, "/").split("/");
+    const name = parts[parts.length - 1] || "";
+    return name.replace(/\.pdf$/i, "");
+  }
+
+  async function deleteCourseVersion(course: Course) {
+    const ok = window.confirm(`确定删除课程版本：${course.courseCode}｜${course.title}｜${course.version}？`);
+    if (!ok) return;
+    const response = await fetch(`/api/admin/courses?id=${encodeURIComponent(course.id)}`, { method: "DELETE" });
+    const result = await response.json();
+    setMessage(response.ok ? "课程版本已删除" : result.error || "删除失败");
+    await refresh();
+  }
+
+  async function createEvent(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    const data = new FormData(form.currentTarget);
+    const payload = {
+      courseId: data.get("courseId"),
+      title: data.get("title"),
+      city: data.get("city"),
+      venue: data.get("venue"),
+      startsAt: new Date(String(data.get("startsAt"))).toISOString(),
+      endsAt: new Date(String(data.get("endsAt"))).toISOString(),
+      password: data.get("password")
+    };
+    const response = await fetch("/api/admin/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    setMessage(response.ok ? "课程事件已创建" : result.error || "创建失败");
+    if (response.ok) form.currentTarget.reset();
+    await refresh();
+  }
+
+  async function importStudents(form: FormEvent<HTMLFormElement>) {
+    form.preventDefault();
+    if (!selectedEvent) return;
+    const response = await fetch(`/api/admin/events/${selectedEvent}/students`, { method: "POST", body: new FormData(form.currentTarget) });
+    const result = await response.json();
+    setMessage(response.ok ? `已导入 ${result.count} 个手机号，异常 ${result.invalid.length} 个` : result.error || "导入失败");
+    if (response.ok) form.currentTarget.reset();
+    await refresh();
+  }
+
+  async function setStatus(eventId: string, manualStatus: string) {
+    await fetch(`/api/admin/events/${eventId}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ manualStatus })
+    });
+    await refresh();
+  }
+
+  if (!authed) {
+    return (
+      <main className="login-wrap">
+        <form className="login-box form-grid" onSubmit={adminLogin}>
+          <h1>后台登录</h1>
+          <label>
+            管理员密码
+            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          {message ? <p className="error">{message}</p> : null}
+          <button type="submit">进入后台</button>
+          <p className="muted">本地默认密码为 admin123，可在 .env.local 中修改 ADMIN_PASSWORD。</p>
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div className="brand">电子教材管理后台</div>
+        <button className="secondary" onClick={() => fetch("/api/logout", { method: "POST" }).then(() => setAuthed(false))}>
+          退出后台
+        </button>
+      </header>
+      <section className="admin-layout">
+        <aside className="admin-nav">
+          <div className="nav-tabs">
+            <button className={tab === "materials" ? "nav-tab active" : "nav-tab"} onClick={() => setTab("materials")}>
+              教材管理
+            </button>
+            <button className={tab === "events" ? "nav-tab active" : "nav-tab"} onClick={() => setTab("events")}>
+              课程事件
+            </button>
+          </div>
+          <p className="muted">课程：{courses.length}</p>
+          <p className="muted">课程事件：{events.length}</p>
+          {message ? <p className="ok">{message}</p> : null}
+        </aside>
+        <div className="admin-main">
+          {tab === "materials" ? (
+          <section className="panel">
+            <h2>教材管理</h2>
+            <form className="grid-2" onSubmit={uploadCourseMaterials}>
+              <label>
+                课程代号
+                <input value={courseCode} onChange={(event) => changeCourseCode(event.target.value)} required placeholder="例如：A7811" />
+              </label>
+              <label>
+                版本
+                <input value={version} onChange={(event) => setVersion(event.target.value)} required placeholder="例如：2026H1" />
+              </label>
+              <div className="lookup-result">
+                <div className="muted">课程名称</div>
+                <strong>{catalogMatches[0]?.title || "输入课程代号后自动带出"}</strong>
+              </div>
+              <div className="lookup-result">
+                <div className="muted">天数 / 价格</div>
+                <strong>
+                  {catalogMatches[0] ? `${catalogMatches[0].days} 天 ｜ ${catalogMatches[0].price ?? "-"} 元/人` : "-"}
+                </strong>
+              </div>
+              <label>
+                PDF 文件
+                <input
+                  name="files"
+                  type="file"
+                  accept="application/pdf"
+                  multiple
+                  required
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files || []);
+                    setSelectedFileCount(files.length);
+                    setSelectedFileNames(
+                      files.slice(0, 5).map((file) => {
+                        const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+                        return relativePath || file.name;
+                      })
+                    );
+                  }}
+                />
+              </label>
+              <div className="lookup-result">
+                <div className="muted">上传规则</div>
+                <strong>
+                  {selectedFileCount
+                    ? `已选择 ${selectedFileCount} 个文件：${selectedFileNames.join("、")}${selectedFileCount > selectedFileNames.length ? "..." : ""}`
+                    : "可以从课件文件夹中一次选择单个或多个 PDF；同名章节会提示是否覆盖"}
+                </strong>
+              </div>
+              <button type="submit" disabled={!catalogMatches[0] || !version.trim() || selectedFileCount === 0 || uploading}>
+                {uploading ? "正在上传..." : "创建课程并上传课件"}
+              </button>
+            </form>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="course-col">课程</th>
+                  <th className="version-col">版本</th>
+                  <th className="days-col">天数</th>
+                  <th className="price-col">价格</th>
+                  <th className="count-col">课件数量</th>
+                  <th>章节标题</th>
+                  <th className="action-col">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {courses.map((course) => (
+                  <tr className="clickable-row" key={course.id} onClick={() => selectCourse(course)} title="点击后回填到上方继续上传课件">
+                    <td>{course.courseCode}｜{course.title}</td>
+                    <td>{course.version || "-"}</td>
+                    <td>{course.days ?? "-"}</td>
+                    <td>{course.price ?? "-"}</td>
+                    <td>{course.materials.length}</td>
+                    <td>{course.materials.map((material) => material.title).join("、") || "暂无"}</td>
+                    <td>
+                      <button
+                        className="danger"
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          deleteCourseVersion(course);
+                        }}
+                      >
+                        删除
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          ) : null}
+
+          {tab === "events" ? (
+          <>
+          <section className="panel">
+            <h2>课程事件管理</h2>
+            <form className="grid-2" onSubmit={createEvent}>
+              <label>
+                课程
+                <select name="courseId" required>
+                  <option value="">请选择</option>
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.courseCode}｜{course.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                课程事件名称
+                <input name="title" required placeholder="例如：北京 2026-06 第一期开班" />
+              </label>
+              <label>
+                城市
+                <input name="city" />
+              </label>
+              <label>
+                场地
+                <input name="venue" />
+              </label>
+              <label>
+                开始时间
+                <input name="startsAt" type="datetime-local" required />
+              </label>
+              <label>
+                结束时间
+                <input name="endsAt" type="datetime-local" required />
+              </label>
+              <label>
+                固定密码
+                <input name="password" required minLength={4} />
+              </label>
+              <button type="submit">创建课程事件</button>
+            </form>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>课程事件</th>
+                  <th>课程</th>
+                  <th>有效期</th>
+                  <th>学员</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.title}</td>
+                    <td>{item.course?.title}</td>
+                    <td>
+                      {new Date(item.startsAt).toLocaleString()} 至 {new Date(item.endsAt).toLocaleString()}
+                    </td>
+                    <td>{item.studentCount}</td>
+                    <td>
+                      <span className="status">{item.computedStatus}</span>
+                    </td>
+                    <td>
+                      <button className="secondary" onClick={() => setStatus(item.id, "active")}>
+                        启用
+                      </button>{" "}
+                      <button className="secondary" onClick={() => setStatus(item.id, "paused")}>
+                        暂停
+                      </button>{" "}
+                      <button className="danger" onClick={() => setStatus(item.id, "ended")}>
+                        结束
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="panel">
+            <h2>按课程事件导入学员</h2>
+            <form className="grid-2" onSubmit={importStudents}>
+              <label>
+                课程事件
+                <select value={selectedEvent} onChange={(event) => setSelectedEvent(event.target.value)}>
+                  {events.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Excel 文件
+                <input name="file" type="file" accept=".xlsx" required />
+              </label>
+              <button type="submit">导入并替换该 Event 学员</button>
+            </form>
+            <p className="muted">Excel 支持列名：手机号、姓名、备注。导入只影响当前选中的课程事件。</p>
+          </section>
+
+          <section className="panel">
+            <h2>访问日志</h2>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>手机号</th>
+                  <th>动作</th>
+                  <th>IP</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((log) => (
+                  <tr key={log.id}>
+                    <td>{new Date(log.createdAt).toLocaleString()}</td>
+                    <td>{log.phone}</td>
+                    <td>{log.action}</td>
+                    <td>{log.ip}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          </>
+          ) : null}
+        </div>
+      </section>
+    </main>
+  );
+}
