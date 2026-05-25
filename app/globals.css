@@ -76,6 +76,12 @@ textarea {
   gap: 8px;
 }
 
+.split-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
 label {
   display: grid;
   gap: 6px;
@@ -142,11 +148,38 @@ label {
   grid-template-columns: 280px minmax(0, 1fr);
 }
 
+.viewer-layout.sidebar-collapsed {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
 .sidebar {
+  position: relative;
   border-right: 1px solid var(--line);
   background: var(--panel);
   overflow: auto;
   padding: 16px;
+}
+
+.sidebar-toggle {
+  float: right;
+}
+
+.icon-button {
+  width: 36px;
+  min-height: 36px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+
+.sidebar-collapsed .sidebar {
+  overflow: hidden;
+  padding: 8px;
+}
+
+.sidebar-collapsed .sidebar h3,
+.sidebar-collapsed .material-list {
+  display: none;
 }
 
 .material-list {
@@ -201,13 +234,13 @@ label {
   position: absolute;
   inset: 52px 0 0;
   pointer-events: none;
-  opacity: 0.13;
+  opacity: 0.08;
   background-image: repeating-linear-gradient(
     -28deg,
     transparent 0,
     transparent 90px,
-    rgba(23, 32, 51, 0.75) 91px,
-    rgba(23, 32, 51, 0.75) 92px,
+    rgba(23, 32, 51, 0.35) 91px,
+    rgba(23, 32, 51, 0.35) 92px,
     transparent 93px,
     transparent 170px
   );
@@ -222,8 +255,8 @@ label {
   align-content: space-around;
   transform: rotate(-24deg);
   font-size: 18px;
-  font-weight: 700;
-  color: #111827;
+  font-weight: 600;
+  color: rgba(17, 24, 39, 0.72);
 }
 
 .admin-layout {

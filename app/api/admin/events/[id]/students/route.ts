@@ -47,3 +47,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return jsonError(error);
   }
 }
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+  try {
+    const { id } = await params;
+    await replaceEventStudents(id, []);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return jsonError(error);
+  }
+}

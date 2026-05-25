@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import PdfViewer from "@/components/PdfViewer";
 
@@ -20,6 +20,7 @@ export default function StudentHome() {
   const [choices, setChoices] = useState<EventChoice[]>([]);
   const [state, setState] = useState<StudentState | null>(null);
   const [activeMaterial, setActiveMaterial] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -102,7 +103,7 @@ export default function StudentHome() {
   }
 
   const active = state.materials.find((item) => item.id === activeMaterial);
-  const watermark = `${state.phone} ${state.event.title} ${new Date().toLocaleString()}`;
+  const watermark = `SIEMENS ${state.phone} ${state.event.title} ${new Date().toLocaleString()}`;
 
   return (
     <main className="shell">
@@ -115,8 +116,16 @@ export default function StudentHome() {
           <LogOut size={16} /> 退出
         </button>
       </header>
-      <section className="viewer-layout">
+      <section className={`viewer-layout ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
         <aside className="sidebar">
+          <button
+            className="secondary icon-button sidebar-toggle"
+            onClick={() => setSidebarCollapsed((value) => !value)}
+            title={sidebarCollapsed ? "展开章节导览" : "收起章节导览"}
+            aria-label={sidebarCollapsed ? "展开章节导览" : "收起章节导览"}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
           <h3>课程章节</h3>
           <div className="material-list">
             {state.materials.map((material) => (

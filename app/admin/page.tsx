@@ -316,6 +316,20 @@ export default function AdminPage() {
     }
   }
 
+  async function clearStudents() {
+    if (!selectedEvent) return;
+    const eventName = events.find((item) => item.id === selectedEvent)?.title || "当前课程事件";
+    const ok = window.confirm(`确定清空「${eventName}」下的全部学员吗？该操作只影响当前课程事件。`);
+    if (!ok) return;
+    const response = await fetch(`/api/admin/events/${selectedEvent}/students`, { method: "DELETE" });
+    const result = await response.json();
+    setMessage(response.ok ? "当前课程事件学员已清空" : result.error || "清空失败");
+    if (response.ok) {
+      setStudents([]);
+      await refresh();
+    }
+  }
+
   async function setStatus(eventId: string, manualStatus: string) {
     await fetch(`/api/admin/events/${eventId}/status`, {
       method: "POST",
@@ -569,7 +583,12 @@ export default function AdminPage() {
                 Excel 文件
                 <input name="file" type="file" accept=".xlsx" required />
               </label>
-              <button type="submit">导入并替换该课程事件学员</button>
+              <div className="split-actions">
+                <button type="submit">导入并替换该课程事件学员</button>
+                <button className="danger" type="button" onClick={clearStudents} disabled={!selectedEvent || students.length === 0}>
+                  清空学员
+                </button>
+              </div>
             </form>
             <p className="muted">请上传标准课程信息表；系统只读取 E 列“学员姓名”和 G 列“参培人员手机”。导入只影响当前选中的课程事件。</p>
             <table className="table">
