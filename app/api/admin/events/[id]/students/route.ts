@@ -19,34 +19,28 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File)) throw new Error("请选择 Excel 文件");
+
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(Buffer.from(await file.arrayBuffer()) as unknown as ExcelJS.Buffer);
     const sheet = workbook.worksheets[0];
     if (!sheet) throw new Error("Excel 中没有可读取的工作表");
-    const headers = new Map<string, number>();
-    sheet.getRow(1).eachCell((cell, colNumber) => {
-      headers.set(String(cell.value || "").trim(), colNumber);
-    });
-    const byPhone = new Map<string, { phone: string; name?: string; note?: string }>();
+
+    const byPhone = new Map<string, { phone: string; name?: string }>();
     const invalid: string[] = [];
-    const phoneCol = headers.get("手机号") || headers.get("手机") || headers.get("phone") || headers.get("Phone");
-    if (!phoneCol) throw new Error("Excel 第一行必须包含“手机号”列");
-    const nameCol = headers.get("姓名") || headers.get("name") || headers.get("Name");
-    const noteCol = headers.get("备注") || headers.get("note") || headers.get("Note");
+
     sheet.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return;
-      const rawPhone = String(row.getCell(phoneCol).value || "").trim();
+      const name = String(row.getCell(5).value || "").trim();
+      const rawPhone = String(row.getCell(7).value || "").trim();
       const phone = normalizePhone(rawPhone);
+      if (!rawPhone && !name) return;
       if (!isValidPhone(phone)) {
         if (rawPhone) invalid.push(rawPhone);
         return;
       }
-      byPhone.set(phone, {
-        phone,
-        name: nameCol ? String(row.getCell(nameCol).value || "").trim() || undefined : undefined,
-        note: noteCol ? String(row.getCell(noteCol).value || "").trim() || undefined : undefined
-      });
+      byPhone.set(phone, { phone, name: name || undefined });
     });
+
     const students = await replaceEventStudents(id, [...byPhone.values()]);
     return NextResponse.json({ count: students.length, invalid });
   } catch (error) {

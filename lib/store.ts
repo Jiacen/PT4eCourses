@@ -11,7 +11,8 @@ const emptyData: StoreData = {
   materials: [],
   events: [],
   eventStudents: [],
-  accessLogs: []
+  accessLogs: [],
+  studentSessions: []
 };
 
 function supabaseConfigured() {
@@ -28,7 +29,7 @@ async function readLocal(): Promise<StoreData> {
   try {
     return JSON.parse(await fs.readFile(dataFile, "utf8")) as StoreData;
   } catch {
-    return emptyData;
+    return { ...emptyData, studentSessions: [] };
   }
 }
 
@@ -200,6 +201,7 @@ export async function updateMaterialFile(materialId: string, input: { fileName: 
 export async function listEvents() {
   const [events, courses, students] = await Promise.all([rawEvents(), listCourses(), listEventStudents()]);
   return events
+    .filter((event) => event.manualStatus !== "archived")
     .map((event) => ({
       ...event,
       course: courses.find((course) => course.id === event.courseId),
@@ -240,6 +242,37 @@ export async function createEvent(input: Omit<CourseEvent, "id" | "createdAt" | 
   data.events.push(event);
   await writeLocal(data);
   return event;
+}
+
+export async function updateEvent(eventId: string, input: Omit<CourseEvent, "id" | "createdAt" | "manualStatus">) {
+  if (supabaseConfigured()) {
+    const { error } = await supabase()
+      .from("events")
+      .update({
+        course_id: input.courseId,
+        title: input.title,
+        city: input.city,
+        venue: input.venue,
+        starts_at: input.startsAt,
+        ends_at: input.endsAt,
+        password: input.password
+      })
+      .eq("id", eventId);
+    if (error) throw error;
+    return;
+  }
+  const data = await readLocal();
+  const event = data.events.find((item) => item.id === eventId);
+  if (event) {
+    event.courseId = input.courseId;
+    event.title = input.title;
+    event.city = input.city;
+    event.venue = input.venue;
+    event.startsAt = input.startsAt;
+    event.endsAt = input.endsAt;
+    event.password = input.password;
+  }
+  await writeLocal(data);
 }
 
 export async function setEventStatus(eventId: string, manualStatus: CourseEvent["manualStatus"]) {
@@ -334,6 +367,7 @@ export async function logAccess(input: Omit<AccessLog, "id" | "createdAt">) {
       id: log.id,
       event_id: log.eventId,
       phone: log.phone,
+      session_id: log.sessionId,
       material_id: log.materialId,
       action: log.action,
       ip: log.ip,
@@ -349,6 +383,45 @@ export async function logAccess(input: Omit<AccessLog, "id" | "createdAt">) {
   return log;
 }
 
+export async function setActiveStudentSession(input: { eventId: string; phone: string; sessionId: string }) {
+  const row = { id: id("sess"), ...input, createdAt: nowIso() };
+  if (supabaseConfigured()) {
+    const client = supabase();
+    await client.from("student_sessions").delete().eq("event_id", input.eventId).eq("phone", input.phone);
+    const { error } = await client.from("student_sessions").insert({
+      id: row.id,
+      event_id: row.eventId,
+      phone: row.phone,
+      session_id: row.sessionId,
+      created_at: row.createdAt
+    });
+    if (error) throw error;
+    return row;
+  }
+  const data = await readLocal();
+  data.studentSessions = (data.studentSessions || []).filter((item) => item.eventId !== input.eventId || item.phone !== input.phone);
+  data.studentSessions.push(row);
+  await writeLocal(data);
+  return row;
+}
+
+export async function isActiveStudentSession(input: { eventId: string; phone: string; sessionId: string }) {
+  if (supabaseConfigured()) {
+    const { data, error } = await supabase()
+      .from("student_sessions")
+      .select("session_id")
+      .eq("event_id", input.eventId)
+      .eq("phone", input.phone)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.session_id === input.sessionId;
+  }
+  const data = await readLocal();
+  return (data.studentSessions || []).some(
+    (item) => item.eventId === input.eventId && item.phone === input.phone && item.sessionId === input.sessionId
+  );
+}
+
 export async function listLogs(eventId?: string) {
   if (supabaseConfigured()) {
     let query = supabase().from("access_logs").select("*").order("created_at", { ascending: false }).limit(200);
@@ -359,6 +432,7 @@ export async function listLogs(eventId?: string) {
       id: row.id,
       eventId: row.event_id,
       phone: row.phone,
+      sessionId: row.session_id,
       materialId: row.material_id,
       action: row.action,
       ip: row.ip,

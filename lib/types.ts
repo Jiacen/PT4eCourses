@@ -19,7 +19,7 @@ export type Material = {
   createdAt: string;
 };
 
-export type EventStatus = "active" | "paused" | "ended";
+export type EventStatus = "active" | "paused" | "ended" | "archived";
 
 export type CourseEvent = {
   id: string;
@@ -47,10 +47,19 @@ export type AccessLog = {
   id: string;
   eventId: string;
   phone: string;
+  sessionId?: string | null;
   materialId?: string | null;
   action: string;
   ip?: string | null;
   userAgent?: string | null;
+  createdAt: string;
+};
+
+export type StudentSession = {
+  id: string;
+  eventId: string;
+  phone: string;
+  sessionId: string;
   createdAt: string;
 };
 
@@ -60,6 +69,7 @@ export type StoreData = {
   events: CourseEvent[];
   eventStudents: EventStudent[];
   accessLogs: AccessLog[];
+  studentSessions: StudentSession[];
 };
 
 export type EventView = CourseEvent & {

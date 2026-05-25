@@ -4,7 +4,7 @@ import { jsonError, requireAdmin } from "@/lib/http";
 import { setEventStatus } from "@/lib/store";
 
 const schema = z.object({
-  manualStatus: z.enum(["active", "paused", "ended"])
+  manualStatus: z.enum(["active", "paused", "ended", "archived"])
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

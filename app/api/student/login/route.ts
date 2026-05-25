@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { setSession } from "@/lib/session";
-import { findStudentEvents, logAccess } from "@/lib/store";
-import { normalizePhone } from "@/lib/utils";
+import { findStudentEvents, logAccess, setActiveStudentSession } from "@/lib/store";
+import { id, normalizePhone } from "@/lib/utils";
 
 const schema = z.object({
   phone: z.string().min(1),
@@ -31,10 +31,13 @@ export async function POST(request: Request) {
   }
   const event = input.eventId ? events.find((item) => item.id === input.eventId) : events[0];
   if (!event) return NextResponse.json({ error: "请选择有效课程场次" }, { status: 400 });
-  await setSession({ role: "student", phone, eventId: event.id, iat: Date.now() });
+  const sessionId = id("student_session");
+  await setActiveStudentSession({ eventId: event.id, phone, sessionId });
+  await setSession({ role: "student", phone, eventId: event.id, sessionId, iat: Date.now() });
   await logAccess({
     eventId: event.id,
     phone,
+    sessionId,
     action: "login",
     ip: request.headers.get("x-forwarded-for"),
     userAgent: request.headers.get("user-agent")

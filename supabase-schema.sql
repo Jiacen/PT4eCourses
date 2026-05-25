@@ -51,9 +51,21 @@ create table if not exists access_logs (
   id text primary key,
   event_id text not null references events(id) on delete cascade,
   phone text not null,
+  session_id text,
   material_id text,
   action text not null,
   ip text,
   user_agent text,
   created_at timestamptz not null default now()
+);
+
+alter table access_logs add column if not exists session_id text;
+
+create table if not exists student_sessions (
+  id text primary key,
+  event_id text not null references events(id) on delete cascade,
+  phone text not null,
+  session_id text not null,
+  created_at timestamptz not null default now(),
+  unique(event_id, phone)
 );

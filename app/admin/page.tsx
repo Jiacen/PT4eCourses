@@ -7,6 +7,7 @@ type CatalogCourse = { code: string; title: string; days: number; price: number 
 type Material = { id: string; title: string; fileName: string; sortOrder: number };
 type EventItem = {
   id: string;
+  courseId: string;
   title: string;
   city?: string;
   venue?: string;
@@ -16,9 +17,11 @@ type EventItem = {
   manualStatus: string;
   computedStatus: string;
   studentCount: number;
-  course?: { title: string };
+  course?: { courseCode: string; title: string; version: string };
 };
 type LogItem = { id: string; phone: string; action: string; materialId?: string; createdAt: string; ip?: string };
+type StudentItem = { id: string; phone: string; name?: string };
+type StudentView = StudentItem & { lastAction?: string; lastAccessAt?: string; lastIp?: string };
 
 export default function AdminPage() {
   const [password, setPassword] = useState("");
@@ -33,8 +36,16 @@ export default function AdminPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [logs, setLogs] = useState<LogItem[]>([]);
+  const [students, setStudents] = useState<StudentItem[]>([]);
   const [message, setMessage] = useState("");
   const [selectedEvent, setSelectedEvent] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [editingEventId, setEditingEventId] = useState("");
+  const [eventCourseId, setEventCourseId] = useState("");
+  const [eventCity, setEventCity] = useState("");
+  const [eventStartDate, setEventStartDate] = useState(todayValue());
+  const [eventEndDate, setEventEndDate] = useState("");
+  const [eventPassword, setEventPassword] = useState("");
 
   async function refresh() {
     const [courseRes, eventRes, logRes] = await Promise.all([
@@ -59,6 +70,20 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
+    if (!authed || !selectedEvent) {
+      setStudents([]);
+      setLogs([]);
+      return;
+    }
+    fetch(`/api/admin/events/${selectedEvent}/students`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : { students: [] }))
+      .then((data) => setStudents(data.students || []));
+    fetch(`/api/admin/logs?eventId=${encodeURIComponent(selectedEvent)}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : { logs: [] }))
+      .then((data) => setLogs(data.logs || []));
+  }, [authed, selectedEvent]);
+
+  useEffect(() => {
     if (!authed) return;
     const timer = window.setTimeout(async () => {
       const response = await fetch(`/api/admin/courses?lookup=${encodeURIComponent(courseCode)}`, { cache: "no-store" });
@@ -67,11 +92,72 @@ export default function AdminPage() {
     return () => window.clearTimeout(timer);
   }, [courseCode, authed]);
 
+  const eventCourseOptions = courses.filter((course) => {
+    const eventCode = normalizeEventCode(eventTitle);
+    if (!eventCode) return false;
+    return eventCode.startsWith(normalizeEventCode(course.courseCode));
+  });
+
+  const selectedEventCourse = courses.find((course) => course.id === eventCourseId);
+  const computedEventEnd = selectedEventCourse ? endDateValue(eventStartDate, Number(selectedEventCourse.days || 0)) : "";
+  const studentViews: StudentView[] = students.map((student) => {
+    const latest = logs.find((log) => log.phone === student.phone);
+    return {
+      ...student,
+      lastAction: latest?.action,
+      lastAccessAt: latest?.createdAt,
+      lastIp: latest?.ip
+    };
+  });
+
+  useEffect(() => {
+    setEventEndDate(computedEventEnd);
+  }, [computedEventEnd]);
+
+  useEffect(() => {
+    if (!eventCourseOptions.some((course) => course.id === eventCourseId)) {
+      setEventCourseId(eventCourseOptions[0]?.id || "");
+    }
+  }, [eventCourseOptions, eventCourseId]);
+
   function changeCourseCode(value: string) {
     if (value !== courseCode) {
       setVersion("");
     }
     setCourseCode(value);
+  }
+
+  function normalizeEventCode(value: string) {
+    return value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  }
+
+  function todayValue() {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 10);
+  }
+
+  function endDateValue(startDate: string, days: number) {
+    if (!startDate || !days) return "";
+    const date = new Date(`${startDate}T00:00:00`);
+    date.setDate(date.getDate() + days + 7);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 10);
+  }
+
+  function dateValueFromIso(value: string) {
+    const date = new Date(value);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 10);
+  }
+
+  function randomPassword() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    let value = "";
+    crypto.getRandomValues(new Uint32Array(8)).forEach((item) => {
+      value += chars[item % chars.length];
+    });
+    setEventPassword(value);
   }
 
   async function adminLogin(event: FormEvent) {
@@ -164,25 +250,56 @@ export default function AdminPage() {
 
   async function createEvent(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
+    if (editingEventId) {
+      const ok = window.confirm("确定保存当前课程事件修改吗？");
+      if (!ok) return;
+    }
     const data = new FormData(form.currentTarget);
     const payload = {
-      courseId: data.get("courseId"),
-      title: data.get("title"),
-      city: data.get("city"),
-      venue: data.get("venue"),
-      startsAt: new Date(String(data.get("startsAt"))).toISOString(),
-      endsAt: new Date(String(data.get("endsAt"))).toISOString(),
-      password: data.get("password")
+      id: editingEventId,
+      courseId: eventCourseId,
+      title: eventTitle,
+      city: eventCity,
+      startsAt: new Date(`${eventStartDate}T00:00:00`).toISOString(),
+      endsAt: new Date(`${eventEndDate}T23:59:59`).toISOString(),
+      password: eventPassword
     };
     const response = await fetch("/api/admin/events", {
-      method: "POST",
+      method: editingEventId ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
     const result = await response.json();
-    setMessage(response.ok ? "课程事件已创建" : result.error || "创建失败");
-    if (response.ok) form.currentTarget.reset();
+    setMessage(response.ok ? (editingEventId ? "课程事件已修改" : "课程事件已创建") : result.error || "保存失败");
+    if (response.ok) {
+      form.currentTarget.reset();
+      setEventTitle("");
+      setEditingEventId("");
+      setEventCourseId("");
+      setEventCity("");
+      setEventStartDate(todayValue());
+      setEventEndDate("");
+      setEventPassword("");
+    }
     await refresh();
+  }
+
+  function editEvent(item: EventItem) {
+    setEditingEventId(item.id);
+    setEventTitle(item.title);
+    setEventCourseId(item.courseId);
+    setEventCity(item.city || "");
+    setEventStartDate(dateValueFromIso(item.startsAt));
+    setEventEndDate(dateValueFromIso(item.endsAt));
+    setEventPassword(item.password);
+    setMessage("已载入课程事件，可在上方查看或修改");
+  }
+
+  async function archiveEvent(eventId: string) {
+    const ok = window.confirm("确定归档该课程事件吗？归档后不会出现在当前管理后台列表中。");
+    if (!ok) return;
+    await setStatus(eventId, "archived");
+    setMessage("课程事件已归档");
   }
 
   async function importStudents(form: FormEvent<HTMLFormElement>) {
@@ -193,6 +310,10 @@ export default function AdminPage() {
     setMessage(response.ok ? `已导入 ${result.count} 个手机号，异常 ${result.invalid.length} 个` : result.error || "导入失败");
     if (response.ok) form.currentTarget.reset();
     await refresh();
+    if (response.ok) {
+      const studentResponse = await fetch(`/api/admin/events/${selectedEvent}/students`, { cache: "no-store" });
+      if (studentResponse.ok) setStudents((await studentResponse.json()).students || []);
+    }
   }
 
   async function setStatus(eventId: string, manualStatus: string) {
@@ -344,47 +465,59 @@ export default function AdminPage() {
             <h2>课程事件管理</h2>
             <form className="grid-2" onSubmit={createEvent}>
               <label>
-                课程
-                <select name="courseId" required>
-                  <option value="">请选择</option>
-                  {courses.map((course) => (
+                课程事件名称
+                <input value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} required placeholder="例如：A7811260715BJ" />
+              </label>
+              <label>
+                课程教材
+                <select value={eventCourseId} onChange={(event) => setEventCourseId(event.target.value)} required>
+                  <option value="">根据课程事件名称自动过滤</option>
+                  {eventCourseOptions.map((course) => (
                     <option key={course.id} value={course.id}>
-                      {course.courseCode}｜{course.title}
+                      {course.courseCode}｜{course.title}｜{course.version || "未标版本"}｜{course.materials.length} 个课件
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                课程事件名称
-                <input name="title" required placeholder="例如：北京 2026-06 第一期开班" />
-              </label>
-              <label>
                 城市
-                <input name="city" />
+                <select value={eventCity} onChange={(event) => setEventCity(event.target.value)} required>
+                  <option value="">请选择城市</option>
+                  {["北京", "上海", "沈阳", "成都", "武汉", "广州"].map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
-                场地
-                <input name="venue" />
+                开始日期
+                <input value={eventStartDate} onChange={(event) => setEventStartDate(event.target.value)} type="date" required />
               </label>
               <label>
-                开始时间
-                <input name="startsAt" type="datetime-local" required />
-              </label>
-              <label>
-                结束时间
-                <input name="endsAt" type="datetime-local" required />
+                结束日期
+                <input value={eventEndDate} onChange={(event) => setEventEndDate(event.target.value)} type="date" required />
               </label>
               <label>
                 固定密码
-                <input name="password" required minLength={4} />
+                <div className="inline-action">
+                  <input value={eventPassword} onChange={(event) => setEventPassword(event.target.value)} required minLength={8} />
+                  <button className="secondary compact" type="button" onClick={randomPassword}>
+                    生成
+                  </button>
+                </div>
               </label>
-              <button type="submit">创建课程事件</button>
+              <button type="submit" disabled={!eventTitle || !eventCourseId || !eventEndDate || eventPassword.length < 8}>
+                {editingEventId ? "保存课程事件修改" : "创建课程事件"}
+              </button>
             </form>
             <table className="table">
               <thead>
                 <tr>
                   <th>课程事件</th>
                   <th>课程</th>
+                  <th>教材版本</th>
+                  <th>固定密码</th>
                   <th>有效期</th>
                   <th>学员</th>
                   <th>状态</th>
@@ -396,6 +529,8 @@ export default function AdminPage() {
                   <tr key={item.id}>
                     <td>{item.title}</td>
                     <td>{item.course?.title}</td>
+                    <td>{item.course?.version || "-"}</td>
+                    <td>{item.password}</td>
                     <td>
                       {new Date(item.startsAt).toLocaleString()} 至 {new Date(item.endsAt).toLocaleString()}
                     </td>
@@ -404,14 +539,11 @@ export default function AdminPage() {
                       <span className="status">{item.computedStatus}</span>
                     </td>
                     <td>
-                      <button className="secondary" onClick={() => setStatus(item.id, "active")}>
-                        启用
+                      <button className="secondary" onClick={() => editEvent(item)}>
+                        查看/修改
                       </button>{" "}
-                      <button className="secondary" onClick={() => setStatus(item.id, "paused")}>
-                        暂停
-                      </button>{" "}
-                      <button className="danger" onClick={() => setStatus(item.id, "ended")}>
-                        结束
+                      <button className="danger" onClick={() => archiveEvent(item.id)}>
+                        归档
                       </button>
                     </td>
                   </tr>
@@ -437,31 +569,36 @@ export default function AdminPage() {
                 Excel 文件
                 <input name="file" type="file" accept=".xlsx" required />
               </label>
-              <button type="submit">导入并替换该 Event 学员</button>
+              <button type="submit">导入并替换该课程事件学员</button>
             </form>
-            <p className="muted">Excel 支持列名：手机号、姓名、备注。导入只影响当前选中的课程事件。</p>
-          </section>
-
-          <section className="panel">
-            <h2>访问日志</h2>
+            <p className="muted">请上传标准课程信息表；系统只读取 E 列“学员姓名”和 G 列“参培人员手机”。导入只影响当前选中的课程事件。</p>
             <table className="table">
               <thead>
                 <tr>
-                  <th>时间</th>
+                  <th>学员姓名</th>
                   <th>手机号</th>
-                  <th>动作</th>
+                  <th>最近访问时间</th>
+                  <th>最近动作</th>
                   <th>IP</th>
                 </tr>
               </thead>
               <tbody>
-                {logs.map((log) => (
-                  <tr key={log.id}>
-                    <td>{new Date(log.createdAt).toLocaleString()}</td>
-                    <td>{log.phone}</td>
-                    <td>{log.action}</td>
-                    <td>{log.ip}</td>
+                {studentViews.map((student) => (
+                  <tr key={student.id}>
+                    <td>{student.name || "-"}</td>
+                    <td>{student.phone}</td>
+                    <td>{student.lastAccessAt ? new Date(student.lastAccessAt).toLocaleString() : "-"}</td>
+                    <td>{student.lastAction || "-"}</td>
+                    <td>{student.lastIp || "-"}</td>
                   </tr>
                 ))}
+                {!studentViews.length ? (
+                  <tr>
+                    <td colSpan={5} className="muted">
+                      当前课程事件暂无学员
+                    </td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </section>

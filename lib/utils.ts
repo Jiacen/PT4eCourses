@@ -20,8 +20,9 @@ export function isValidPhone(value: string) {
 export function eventComputedStatus(event: {
   startsAt: string;
   endsAt: string;
-  manualStatus: "active" | "paused" | "ended";
+  manualStatus: "active" | "paused" | "ended" | "archived";
 }) {
+  if (event.manualStatus === "archived") return "ended";
   if (event.manualStatus === "paused") return "paused";
   if (event.manualStatus === "ended") return "ended";
   const now = Date.now();

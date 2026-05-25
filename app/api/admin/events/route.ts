@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createEvent, listEvents } from "@/lib/store";
+import { createEvent, listEvents, updateEvent } from "@/lib/store";
 import { jsonError, requireAdmin } from "@/lib/http";
 
 const schema = z.object({
@@ -10,7 +10,7 @@ const schema = z.object({
   venue: z.string().optional(),
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime(),
-  password: z.string().min(4, "固定密码至少 4 位")
+  password: z.string().min(8, "固定密码至少 8 位")
 });
 
 export async function GET() {
@@ -28,6 +28,23 @@ export async function POST(request: Request) {
       throw new Error("结束时间必须晚于开始时间");
     }
     return NextResponse.json({ event: await createEvent(input) });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function PUT(request: Request) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+  try {
+    const body = await request.json();
+    const id = z.string().min(1).parse(body.id);
+    const input = schema.parse(body);
+    if (new Date(input.startsAt).getTime() >= new Date(input.endsAt).getTime()) {
+      throw new Error("结束时间必须晚于开始时间");
+    }
+    await updateEvent(id, input);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return jsonError(error);
   }

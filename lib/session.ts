@@ -5,7 +5,7 @@ const COOKIE_NAME = "course_session";
 
 export type Session =
   | { role: "admin"; iat: number }
-  | { role: "student"; phone: string; eventId: string; iat: number };
+  | { role: "student"; phone: string; eventId: string; sessionId: string; iat: number };
 
 function secret() {
   return process.env.SESSION_SECRET || "dev-only-change-me";
