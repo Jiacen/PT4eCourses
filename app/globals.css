@@ -82,6 +82,19 @@ textarea {
   gap: 8px;
 }
 
+.archive-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 112px);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.archive-actions button {
+  min-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
 label {
   display: grid;
   gap: 6px;

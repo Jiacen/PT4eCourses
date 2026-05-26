@@ -51,7 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
 
     const students = await replaceEventStudents(id, [...byPhone.values()]);
-    return NextResponse.json({ count: students.length, invalid });
+    return NextResponse.json({ count: students.length, invalid, students });
   } catch (error) {
     return jsonError(error);
   }

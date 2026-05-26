@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { createClient } from "@supabase/supabase-js";
+import { assertCourseVersion, normalizeCourseVersion } from "./courseVersion";
 import type { AccessLog, Course, CourseEvent, EventStudent, Material, StoreData } from "./types";
 import { eventComputedStatus, id, nowIso } from "./utils";
 
@@ -98,12 +99,23 @@ export async function listCourses() {
   return (await readLocal()).courses.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+function sameCourseVersion(a: Pick<Course, "courseCode" | "version">, b: Pick<Course, "courseCode" | "version">) {
+  return a.courseCode.trim().toLowerCase() === b.courseCode.trim().toLowerCase() && a.version.trim().toLowerCase() === b.version.trim().toLowerCase();
+}
+
 export async function createCourse(input: { courseCode: string; title: string; version: string; days?: number | null; price?: number | null; description?: string }) {
+  assertCourseVersion(input.version);
+  const version = normalizeCourseVersion(input.version);
+  const courses = await listCourses();
+  const duplicate = courses.find((course) => sameCourseVersion(course, { ...input, version }));
+  if (duplicate) {
+    throw new Error("该课程代号和版本已存在，请使用唯一的版本名称。");
+  }
   const course: Course = {
     id: id("course"),
-    courseCode: input.courseCode,
+    courseCode: input.courseCode.trim(),
     title: input.title,
-    version: input.version,
+    version,
     days: input.days ?? null,
     price: input.price ?? null,
     description: input.description || null,
@@ -229,6 +241,68 @@ export async function listEvents() {
     .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
 }
 
+export async function listArchivedEvents() {
+  const [events, courses, students] = await Promise.all([rawEvents(), listCourses(), listEventStudents()]);
+  return events
+    .filter((event) => event.manualStatus === "archived")
+    .map((event) => ({
+      ...event,
+      course: courses.find((course) => course.id === event.courseId),
+      studentCount: students.filter((student) => student.eventId === event.id).length,
+      computedStatus: eventComputedStatus(event)
+    }))
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+}
+
+export async function archiveExpiredEvents() {
+  const now = Date.now();
+  const events = await rawEvents();
+  const expiredEventIds = events
+    .filter((event) => event.manualStatus !== "archived" && new Date(event.endsAt).getTime() < now)
+    .map((event) => event.id);
+  if (!expiredEventIds.length) return 0;
+
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("events").update({ manual_status: "archived" }).in("id", expiredEventIds);
+    if (error) throw error;
+    return expiredEventIds.length;
+  }
+
+  const data = await readLocal();
+  data.events.forEach((event) => {
+    if (expiredEventIds.includes(event.id)) event.manualStatus = "archived";
+  });
+  await writeLocal(data);
+  return expiredEventIds.length;
+}
+
+export async function deleteArchivedEvents() {
+  const events = await rawEvents();
+  const archivedEventIds = events.filter((event) => event.manualStatus === "archived").map((event) => event.id);
+  if (!archivedEventIds.length) return 0;
+
+  if (supabaseConfigured()) {
+    const client = supabase();
+    const sessionResult = await client.from("student_sessions").delete().in("event_id", archivedEventIds);
+    if (sessionResult.error) throw sessionResult.error;
+    const logResult = await client.from("access_logs").delete().in("event_id", archivedEventIds);
+    if (logResult.error) throw logResult.error;
+    const studentResult = await client.from("event_students").delete().in("event_id", archivedEventIds);
+    if (studentResult.error) throw studentResult.error;
+    const eventResult = await client.from("events").delete().in("id", archivedEventIds);
+    if (eventResult.error) throw eventResult.error;
+    return archivedEventIds.length;
+  }
+
+  const data = await readLocal();
+  data.studentSessions = data.studentSessions.filter((session) => !archivedEventIds.includes(session.eventId));
+  data.accessLogs = data.accessLogs.filter((log) => !archivedEventIds.includes(log.eventId));
+  data.eventStudents = data.eventStudents.filter((student) => !archivedEventIds.includes(student.eventId));
+  data.events = data.events.filter((event) => !archivedEventIds.includes(event.id));
+  await writeLocal(data);
+  return archivedEventIds.length;
+}
+
 async function rawEvents() {
   if (supabaseConfigured()) {
     const { data, error } = await supabase().from("events").select("*").order("starts_at", { ascending: false });
@@ -238,7 +312,17 @@ async function rawEvents() {
   return (await readLocal()).events;
 }
 
+async function assertEventTitleUnique(title: string, eventId?: string) {
+  const normalizedTitle = title.trim();
+  const events = await rawEvents();
+  const duplicate = events.find((event) => event.id !== eventId && event.title.trim() === normalizedTitle);
+  if (duplicate) {
+    throw new Error("课程事件名称已存在，请使用唯一的课程事件名称。");
+  }
+}
+
 export async function createEvent(input: Omit<CourseEvent, "id" | "createdAt" | "manualStatus">) {
+  await assertEventTitleUnique(input.title);
   const event: CourseEvent = { ...input, id: id("event"), manualStatus: "active", createdAt: nowIso() };
   if (supabaseConfigured()) {
     const { error } = await supabase().from("events").insert({
@@ -263,6 +347,7 @@ export async function createEvent(input: Omit<CourseEvent, "id" | "createdAt" | 
 }
 
 export async function updateEvent(eventId: string, input: Omit<CourseEvent, "id" | "createdAt" | "manualStatus">) {
+  await assertEventTitleUnique(input.title, eventId);
   if (supabaseConfigured()) {
     const { error } = await supabase()
       .from("events")
