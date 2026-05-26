@@ -1,6 +1,7 @@
 import path from "path";
 import { NextResponse } from "next/server";
 import { findCatalogCourse } from "@/lib/courseCatalog";
+import { assertCourseVersion } from "@/lib/courseVersion";
 import { savePrivatePdf } from "@/lib/files";
 import { jsonError, requireAdmin } from "@/lib/http";
 import { createCourse, createMaterial, listCourses, listMaterials, updateMaterialFile } from "@/lib/store";
@@ -23,12 +24,20 @@ export async function POST(request: Request) {
 
     if (!courseCode) throw new Error("请输入课程代号");
     if (!version) throw new Error("请输入版本");
+    assertCourseVersion(version);
     if (!files.length) throw new Error("请选择至少一个 PDF 文件或课件文件夹");
 
     const catalogCourse = findCatalogCourse(courseCode);
     if (!catalogCourse) throw new Error("没有找到对应的课程代号，请确认课程表中是否存在该课程");
 
-    const existing = (await listCourses()).find((course) => course.courseCode === catalogCourse.code && course.version === version);
+    const courses = await listCourses();
+    const existing = courses.find((course) => course.courseCode === catalogCourse.code && course.version === version);
+    const duplicateByCase = courses.find(
+      (course) => course.courseCode.toLowerCase() === catalogCourse.code.toLowerCase() && course.version.toLowerCase() === version.toLowerCase()
+    );
+    if (!existing && duplicateByCase) {
+      throw new Error(`该课程代号下已存在版本「${duplicateByCase.version}」，版本名称不能只靠大小写区分。`);
+    }
     const course =
       existing ||
       (await createCourse({

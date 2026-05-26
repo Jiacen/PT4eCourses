@@ -22,11 +22,35 @@ type EventItem = {
 type LogItem = { id: string; phone: string; action: string; materialId?: string; createdAt: string; ip?: string };
 type StudentItem = { id: string; phone: string; name?: string };
 type StudentView = StudentItem & { lastAction?: string; lastAccessAt?: string; lastIp?: string };
+type CourseUploadResult = {
+  course: Omit<Course, "materials">;
+  materials: Material[];
+  overwritten?: number;
+  skipped?: number;
+};
+type EventSaveResult = {
+  event?: Omit<EventItem, "computedStatus" | "studentCount" | "course">;
+};
+type StudentImportResult = {
+  count: number;
+  invalid: string[];
+  students?: StudentItem[];
+};
+type SaveFilePicker = (options: {
+  suggestedName: string;
+  types: Array<{ description: string; accept: Record<string, string[]> }>;
+}) => Promise<{
+  createWritable: () => Promise<{
+    write: (data: Blob) => Promise<void>;
+    close: () => Promise<void>;
+  }>;
+}>;
+const courseVersionPattern = /^\d{2}\.\d{2}\.\d{2}$/;
 
 export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
-  const [tab, setTab] = useState<"materials" | "events">("materials");
+  const [tab, setTab] = useState<"materials" | "events" | "archives">("materials");
   const [courseCode, setCourseCode] = useState("");
   const [version, setVersion] = useState("");
   const [catalogMatches, setCatalogMatches] = useState<CatalogCourse[]>([]);
@@ -35,6 +59,7 @@ export default function AdminPage() {
   const [uploading, setUploading] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [archivedEvents, setArchivedEvents] = useState<EventItem[]>([]);
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [students, setStudents] = useState<StudentItem[]>([]);
   const [message, setMessage] = useState("");
@@ -47,26 +72,54 @@ export default function AdminPage() {
   const [eventEndDate, setEventEndDate] = useState("");
   const [eventPassword, setEventPassword] = useState("");
 
-  async function refresh() {
-    const [courseRes, eventRes, logRes] = await Promise.all([
+  async function refreshStudentsForEvent(eventId: string) {
+    if (!eventId) {
+      setStudents([]);
+      setLogs([]);
+      return;
+    }
+    const [studentRes, logRes] = await Promise.all([
+      fetch(`/api/admin/events/${eventId}/students`, { cache: "no-store" }),
+      fetch(`/api/admin/logs?eventId=${encodeURIComponent(eventId)}`, { cache: "no-store" })
+    ]);
+    setStudents(studentRes.ok ? (await studentRes.json()).students || [] : []);
+    setLogs(logRes.ok ? (await logRes.json()).logs || [] : []);
+  }
+
+  async function refresh(nextSelectedEvent?: string) {
+    const [courseRes, eventRes, archivedEventRes, logRes] = await Promise.all([
       fetch("/api/admin/courses", { cache: "no-store" }),
       fetch("/api/admin/events", { cache: "no-store" }),
+      fetch("/api/admin/events?status=archived", { cache: "no-store" }),
       fetch("/api/admin/logs", { cache: "no-store" })
     ]);
-    if (courseRes.status === 401 || eventRes.status === 401) {
+    if (courseRes.status === 401 || eventRes.status === 401 || archivedEventRes.status === 401) {
       setAuthed(false);
       return;
     }
     setAuthed(true);
     setCourses((await courseRes.json()).courses);
     const eventData = await eventRes.json();
+    const archivedEventData = await archivedEventRes.json();
     setEvents(eventData.events);
-    setSelectedEvent((value) => value || eventData.events[0]?.id || "");
-    setLogs((await logRes.json()).logs);
+    setArchivedEvents(archivedEventData.events);
+    const requestedSelectedEvent = nextSelectedEvent || selectedEvent;
+    const currentSelectedEvent = eventData.events.some((event: EventItem) => event.id === requestedSelectedEvent)
+      ? requestedSelectedEvent
+      : eventData.events[0]?.id || "";
+    setSelectedEvent(currentSelectedEvent);
+    if (currentSelectedEvent) {
+      await refreshStudentsForEvent(currentSelectedEvent);
+    } else {
+      setLogs((await logRes.json()).logs);
+      setStudents([]);
+    }
   }
 
   useEffect(() => {
     refresh();
+    // Only run the initial auth/data check once when the admin page mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -75,12 +128,7 @@ export default function AdminPage() {
       setLogs([]);
       return;
     }
-    fetch(`/api/admin/events/${selectedEvent}/students`, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : { students: [] }))
-      .then((data) => setStudents(data.students || []));
-    fetch(`/api/admin/logs?eventId=${encodeURIComponent(selectedEvent)}`, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : { logs: [] }))
-      .then((data) => setLogs(data.logs || []));
+    refreshStudentsForEvent(selectedEvent);
   }, [authed, selectedEvent]);
 
   useEffect(() => {
@@ -100,6 +148,7 @@ export default function AdminPage() {
 
   const selectedEventCourse = courses.find((course) => course.id === eventCourseId);
   const computedEventEnd = selectedEventCourse ? endDateValue(eventStartDate, Number(selectedEventCourse.days || 0)) : "";
+  const courseVersionValid = courseVersionPattern.test(version.trim());
   const studentViews: StudentView[] = students.map((student) => {
     const latest = logs.find((log) => log.phone === student.phone);
     return {
@@ -206,6 +255,22 @@ export default function AdminPage() {
           : result.error || "上传失败"
       );
       if (response.ok) {
+        const uploadResult = result as CourseUploadResult;
+        setCourses((items) => {
+          const existing = items.find((item) => item.id === uploadResult.course.id);
+          if (!existing) {
+            return [{ ...uploadResult.course, materials: uploadResult.materials || [] }, ...items];
+          }
+          return items.map((item) =>
+            item.id === uploadResult.course.id
+              ? {
+                  ...item,
+                  ...uploadResult.course,
+                  materials: mergeMaterials(item.materials, uploadResult.materials || [])
+                }
+              : item
+          );
+        });
         form.currentTarget.reset();
         setCourseCode("");
         setVersion("");
@@ -217,6 +282,12 @@ export default function AdminPage() {
       setUploading(false);
     }
     await refresh();
+  }
+
+  function mergeMaterials(existing: Material[], incoming: Material[]) {
+    const byId = new Map(existing.map((material) => [material.id, material]));
+    incoming.forEach((material) => byId.set(material.id, material));
+    return [...byId.values()].sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
   function selectCourse(course: Course) {
@@ -254,7 +325,6 @@ export default function AdminPage() {
       const ok = window.confirm("确定保存当前课程事件修改吗？");
       if (!ok) return;
     }
-    const data = new FormData(form.currentTarget);
     const payload = {
       id: editingEventId,
       courseId: eventCourseId,
@@ -271,7 +341,20 @@ export default function AdminPage() {
     });
     const result = await response.json();
     setMessage(response.ok ? (editingEventId ? "课程事件已修改" : "课程事件已创建") : result.error || "保存失败");
+    const savedEvent = (result as EventSaveResult).event;
+    const nextSelectedEvent = response.ok ? savedEvent?.id || editingEventId || selectedEvent : selectedEvent;
     if (response.ok) {
+      setEvents((items) => {
+        const nextEvent = buildEventItem(savedEvent || payload, editingEventId);
+        if (!nextEvent) return items;
+        if (items.some((item) => item.id === nextEvent.id)) {
+          return items.map((item) => (item.id === nextEvent.id ? nextEvent : item));
+        }
+        return [nextEvent, ...items];
+      });
+      setSelectedEvent(nextSelectedEvent);
+      setStudents([]);
+      setLogs([]);
       form.currentTarget.reset();
       setEventTitle("");
       setEditingEventId("");
@@ -281,7 +364,34 @@ export default function AdminPage() {
       setEventEndDate("");
       setEventPassword("");
     }
-    await refresh();
+    await refresh(nextSelectedEvent);
+  }
+
+  function buildEventItem(input?: Partial<EventItem>, fallbackId?: string): EventItem | null {
+    if (!input?.courseId || !input.title || !input.startsAt || !input.endsAt || !input.password) return null;
+    const course = courses.find((item) => item.id === input.courseId);
+    return {
+      id: input.id || fallbackId || "",
+      courseId: input.courseId,
+      title: input.title,
+      city: input.city,
+      venue: input.venue,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      password: input.password,
+      manualStatus: input.manualStatus || "active",
+      computedStatus: eventComputedStatus(input.startsAt, input.endsAt, input.manualStatus || "active"),
+      studentCount: input.studentCount || 0,
+      course: course ? { courseCode: course.courseCode, title: course.title, version: course.version } : input.course
+    };
+  }
+
+  function eventComputedStatus(startsAt: string, endsAt: string, manualStatus: string) {
+    const now = Date.now();
+    if (manualStatus !== "active") return manualStatus;
+    if (now < new Date(startsAt).getTime()) return "not_started";
+    if (now > new Date(endsAt).getTime()) return "ended";
+    return "active";
   }
 
   function editEvent(item: EventItem) {
@@ -302,17 +412,101 @@ export default function AdminPage() {
     setMessage("课程事件已归档");
   }
 
+  async function restoreEvent(eventId: string) {
+    const ok = window.confirm("确定将该课程事件恢复到当前课程事件列表吗？");
+    if (!ok) return;
+    await setStatus(eventId, "active");
+    setMessage("课程事件已恢复");
+  }
+
+  async function autoArchiveExpiredEvents() {
+    const response = await fetch("/api/admin/events/archives/auto", { method: "POST" });
+    const result = await response.json();
+    setMessage(response.ok ? `已自动归档 ${result.count} 个超过有效期的课程事件` : result.error || "自动归档失败");
+    await refresh();
+  }
+
+  async function exportArchivedEvents() {
+    const ok = window.confirm("将导出当前所有已归档课程事件，不能选择时间范围。是否继续？");
+    if (!ok) return;
+    const fileName = `归档课程事件_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const downloadWithBrowser = () => {
+      const url = `/api/admin/events/archives/export?t=${Date.now()}`;
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    };
+    const picker = (window as Window & { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
+    if (picker) {
+      try {
+        const handle = await picker({
+          suggestedName: fileName,
+          types: [
+            {
+              description: "Excel 工作簿",
+              accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] }
+            }
+          ]
+        });
+        setMessage("正在生成归档导出文件...");
+        const response = await fetch(`/api/admin/events/archives/export?t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) {
+          const result = await response.json();
+          setMessage(result.error || "归档导出失败");
+          return;
+        }
+        const fileBytes = await response.arrayBuffer();
+        if (fileBytes.byteLength === 0) {
+          setMessage("归档导出失败：生成的文件为空");
+          return;
+        }
+        const blob = new Blob([fileBytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        setMessage(`已下载完成：${fileName}`);
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          setMessage("已取消归档导出");
+          return;
+        }
+        downloadWithBrowser();
+        setMessage("当前浏览器不允许选择位置保存，已改用默认下载。下载完成后请在浏览器下载记录或默认下载文件夹查看。");
+        return;
+      }
+    }
+
+    downloadWithBrowser();
+    setMessage(`已触发下载 ${fileName}，下载完成后请在浏览器下载记录或默认下载文件夹查看。`);
+  }
+
+  async function deleteAllArchivedEvents() {
+    const ok = window.confirm("确定删除所有已归档课程事件吗？该操作会删除这些归档课程事件及其学员、访问记录和登录会话，但不会删除 PDF 文件，且不能按时间范围选择。");
+    if (!ok) return;
+    const response = await fetch("/api/admin/events/archives", { method: "DELETE" });
+    const result = await response.json();
+    setMessage(response.ok ? `已删除 ${result.count} 个已归档课程事件` : result.error || "归档删除失败");
+    await refresh();
+  }
+
   async function importStudents(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
     if (!selectedEvent) return;
-    const response = await fetch(`/api/admin/events/${selectedEvent}/students`, { method: "POST", body: new FormData(form.currentTarget) });
-    const result = await response.json();
+    const eventId = selectedEvent;
+    const formElement = form.currentTarget;
+    const response = await fetch(`/api/admin/events/${eventId}/students`, { method: "POST", body: new FormData(formElement) });
+    const result = (await response.json()) as StudentImportResult & { error?: string };
     setMessage(response.ok ? `已导入 ${result.count} 个手机号，异常 ${result.invalid.length} 个` : result.error || "导入失败");
-    if (response.ok) form.currentTarget.reset();
-    await refresh();
     if (response.ok) {
-      const studentResponse = await fetch(`/api/admin/events/${selectedEvent}/students`, { cache: "no-store" });
-      if (studentResponse.ok) setStudents((await studentResponse.json()).students || []);
+      formElement.reset();
+      setStudents(result.students || []);
+      setLogs([]);
+      setEvents((items) => items.map((item) => (item.id === eventId ? { ...item, studentCount: result.count } : item)));
     }
   }
 
@@ -373,9 +567,13 @@ export default function AdminPage() {
             <button className={tab === "events" ? "nav-tab active" : "nav-tab"} onClick={() => setTab("events")}>
               课程事件
             </button>
+            <button className={tab === "archives" ? "nav-tab active" : "nav-tab"} onClick={() => setTab("archives")}>
+              归档管理
+            </button>
           </div>
           <p className="muted">课程：{courses.length}</p>
           <p className="muted">课程事件：{events.length}</p>
+          <p className="muted">已归档事件：{archivedEvents.length}</p>
           {message ? <p className="ok">{message}</p> : null}
         </aside>
         <div className="admin-main">
@@ -389,7 +587,15 @@ export default function AdminPage() {
               </label>
               <label>
                 版本
-                <input value={version} onChange={(event) => setVersion(event.target.value)} required placeholder="例如：2026H1" />
+                <input
+                  value={version}
+                  onChange={(event) => setVersion(event.target.value)}
+                  required
+                  inputMode="numeric"
+                  pattern="\d{2}\.\d{2}\.\d{2}"
+                  title="版本格式必须为 00.00.00，例如 19.00.00"
+                  placeholder="例如：19.00.00"
+                />
               </label>
               <div className="lookup-result">
                 <div className="muted">课程名称</div>
@@ -429,7 +635,7 @@ export default function AdminPage() {
                     : "可以从课件文件夹中一次选择单个或多个 PDF；同名章节会提示是否覆盖"}
                 </strong>
               </div>
-              <button type="submit" disabled={!catalogMatches[0] || !version.trim() || selectedFileCount === 0 || uploading}>
+              <button type="submit" disabled={!catalogMatches[0] || !courseVersionValid || selectedFileCount === 0 || uploading}>
                 {uploading ? "正在上传..." : "创建课程并上传课件"}
               </button>
             </form>
@@ -622,6 +828,62 @@ export default function AdminPage() {
             </table>
           </section>
           </>
+          ) : null}
+
+          {tab === "archives" ? (
+          <section className="panel">
+            <h2>归档管理</h2>
+            <div className="archive-actions">
+              <button type="button" onClick={autoArchiveExpiredEvents}>
+                自动归档
+              </button>
+              <button className="secondary" type="button" onClick={exportArchivedEvents} disabled={archivedEvents.length === 0}>
+                归档导出
+              </button>
+              <button className="danger" type="button" onClick={deleteAllArchivedEvents} disabled={archivedEvents.length === 0}>
+                删除归档
+              </button>
+            </div>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>课程事件</th>
+                  <th>课程</th>
+                  <th>教材版本</th>
+                  <th>固定密码</th>
+                  <th>有效期</th>
+                  <th>学员</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {archivedEvents.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.title}</td>
+                    <td>{item.course?.title}</td>
+                    <td>{item.course?.version || "-"}</td>
+                    <td>{item.password}</td>
+                    <td>
+                      {new Date(item.startsAt).toLocaleString()} 至 {new Date(item.endsAt).toLocaleString()}
+                    </td>
+                    <td>{item.studentCount}</td>
+                    <td>
+                      <button className="secondary" onClick={() => restoreEvent(item.id)}>
+                        恢复
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {!archivedEvents.length ? (
+                  <tr>
+                    <td colSpan={7} className="muted">
+                      暂无已归档课程事件
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </section>
           ) : null}
         </div>
       </section>

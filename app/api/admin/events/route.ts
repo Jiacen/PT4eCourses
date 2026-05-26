@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createEvent, listEvents, updateEvent } from "@/lib/store";
+import { createEvent, listArchivedEvents, listEvents, updateEvent } from "@/lib/store";
 import { jsonError, requireAdmin } from "@/lib/http";
 
 const schema = z.object({
   courseId: z.string().min(1),
-  title: z.string().min(1),
+  title: z.string().trim().min(1),
   city: z.string().optional(),
   venue: z.string().optional(),
   startsAt: z.string().datetime(),
@@ -13,10 +13,12 @@ const schema = z.object({
   password: z.string().min(8, "固定密码至少 8 位")
 });
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireAdmin();
   if ("error" in auth) return auth.error;
-  return NextResponse.json({ events: await listEvents() });
+  const url = new URL(request.url);
+  const archived = url.searchParams.get("status") === "archived";
+  return NextResponse.json({ events: archived ? await listArchivedEvents() : await listEvents() });
 }
 
 export async function POST(request: Request) {
