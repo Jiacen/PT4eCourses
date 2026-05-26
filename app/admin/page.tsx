@@ -227,10 +227,11 @@ export default function AdminPage() {
   async function uploadCourseMaterials(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
     if (uploading) return;
-    const data = new FormData(form.currentTarget);
+    const formElement = form.currentTarget;
+    const data = new FormData(formElement);
     data.set("courseCode", courseCode);
     data.set("version", version);
-    const fileInput = form.currentTarget.elements.namedItem("files") as HTMLInputElement | null;
+    const fileInput = formElement.elements.namedItem("files") as HTMLInputElement | null;
     const paths = Array.from(fileInput?.files || []).map((file) => {
       const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
       return relativePath || file.name;
@@ -271,7 +272,7 @@ export default function AdminPage() {
               : item
           );
         });
-        form.currentTarget.reset();
+        formElement.reset();
         setCourseCode("");
         setVersion("");
         setCatalogMatches([]);
@@ -321,6 +322,7 @@ export default function AdminPage() {
 
   async function createEvent(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
+    const formElement = form.currentTarget;
     if (editingEventId) {
       const ok = window.confirm("确定保存当前课程事件修改吗？");
       if (!ok) return;
@@ -355,7 +357,7 @@ export default function AdminPage() {
       setSelectedEvent(nextSelectedEvent);
       setStudents([]);
       setLogs([]);
-      form.currentTarget.reset();
+      formElement.reset();
       setEventTitle("");
       setEditingEventId("");
       setEventCourseId("");
