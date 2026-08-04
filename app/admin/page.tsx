@@ -65,6 +65,7 @@ export default function AdminPage() {
   const [version, setVersion] = useState("");
   const [catalogMatches, setCatalogMatches] = useState<CatalogCourse[]>([]);
   const [catalogCourses, setCatalogCourses] = useState<CatalogCourse[]>([]);
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [catalogCode, setCatalogCode] = useState("");
   const [catalogTitle, setCatalogTitle] = useState("");
   const [catalogDays, setCatalogDays] = useState("");
@@ -183,6 +184,12 @@ export default function AdminPage() {
   const selectedEventCourse = courses.find((course) => course.id === eventCourseId);
   const computedEventEnd = selectedEventCourse ? endDateValue(eventStartDate, Number(selectedEventCourse.days || 0)) : "";
   const courseVersionValid = courseVersionPattern.test(version.trim());
+  const normalizedCatalogQuery = catalogQuery.trim().toLocaleLowerCase("zh-CN");
+  const filteredCatalogCourses = normalizedCatalogQuery
+    ? catalogCourses.filter((course) =>
+        `${course.code} ${course.title}`.toLocaleLowerCase("zh-CN").includes(normalizedCatalogQuery)
+      )
+    : catalogCourses;
   const studentViews: StudentView[] = students.map((student) => {
     const latest = logs.find((log) => log.phone === student.phone);
     return {
@@ -869,6 +876,27 @@ export default function AdminPage() {
 
           <section className="panel">
             <h2>课程库</h2>
+            <div className="catalog-search">
+              <label>
+                检索课程
+                <input
+                  type="text"
+                  value={catalogQuery}
+                  onInput={(event) => setCatalogQuery(event.currentTarget.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="输入课程代号或课程名称"
+                />
+              </label>
+              <span className="muted">
+                显示 {filteredCatalogCourses.length} / {catalogCourses.length} 门课程
+              </span>
+              {catalogQuery ? (
+                <button className="secondary compact" type="button" onClick={() => setCatalogQuery("")}>
+                  清空检索
+                </button>
+              ) : null}
+            </div>
             <table className="table">
               <thead>
                 <tr>
@@ -881,7 +909,7 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {catalogCourses.map((course) => (
+                {filteredCatalogCourses.map((course) => (
                   <tr key={course.code} className={course.isActive ? "" : "inactive-row"}>
                     <td>{course.code}</td>
                     <td>{course.title}</td>
@@ -896,6 +924,11 @@ export default function AdminPage() {
                     </td>
                   </tr>
                 ))}
+                {!filteredCatalogCourses.length ? (
+                  <tr>
+                    <td className="empty-table" colSpan={6}>没有找到匹配的课程</td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </section>

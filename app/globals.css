@@ -352,6 +352,25 @@ label {
   flex-wrap: wrap;
 }
 
+.catalog-search {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.catalog-search label {
+  flex: 1 1 320px;
+  max-width: 520px;
+}
+
+.empty-table {
+  padding: 28px 8px !important;
+  text-align: center !important;
+  color: var(--muted);
+}
+
 .button-link {
   display: inline-flex;
   align-items: center;
