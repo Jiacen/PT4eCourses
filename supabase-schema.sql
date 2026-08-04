@@ -9,6 +9,20 @@ create table if not exists courses (
   created_at timestamptz not null default now()
 );
 
+-- 可维护课程目录。内置 JSON 仍作为基线，本表保存新增课程和修改覆盖项。
+create table if not exists course_catalog (
+  code text primary key,
+  title text not null,
+  days numeric not null check (days > 0),
+  price numeric check (price is null or price >= 0),
+  is_active boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+alter table course_catalog enable row level security;
+revoke all on table course_catalog from anon, authenticated;
+grant select, insert, update, delete on table course_catalog to service_role;
+
 alter table courses add column if not exists course_code text not null default '';
 alter table courses add column if not exists version text not null default '';
 alter table courses add column if not exists days numeric;

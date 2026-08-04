@@ -12,3 +12,5 @@ npm-debug.log*
 .vercel/
 out/
 dist/
+.codex-temp/
+outputs/

@@ -1,10 +1,9 @@
 import path from "path";
 import { NextResponse } from "next/server";
-import { findCatalogCourse } from "@/lib/courseCatalog";
 import { assertCourseVersion } from "@/lib/courseVersion";
 import { savePrivatePdf } from "@/lib/files";
 import { jsonError, requireAdmin } from "@/lib/http";
-import { createCourse, createMaterial, listCourses, listMaterials, updateMaterialFile } from "@/lib/store";
+import { createCourse, createMaterial, findCatalogCourse, listCourses, listMaterials, updateMaterialFile } from "@/lib/store";
 
 function titleFromPath(filePath: string) {
   const parsed = path.parse(filePath.replace(/\\/g, "/"));
@@ -27,7 +26,7 @@ export async function POST(request: Request) {
     assertCourseVersion(version);
     if (!files.length) throw new Error("请选择至少一个 PDF 文件或课件文件夹");
 
-    const catalogCourse = findCatalogCourse(courseCode);
+    const catalogCourse = await findCatalogCourse(courseCode);
     if (!catalogCourse) throw new Error("没有找到对应的课程代号，请确认课程表中是否存在该课程");
 
     const courses = await listCourses();

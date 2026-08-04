@@ -63,6 +63,15 @@ export type StudentSession = {
   createdAt: string;
 };
 
+export type CatalogCourseRecord = {
+  code: string;
+  title: string;
+  days: number;
+  price: number | null;
+  isActive: boolean;
+  updatedAt: string;
+};
+
 export type StoreData = {
   courses: Course[];
   materials: Material[];
@@ -70,6 +79,7 @@ export type StoreData = {
   eventStudents: EventStudent[];
   accessLogs: AccessLog[];
   studentSessions: StudentSession[];
+  catalogCourses?: CatalogCourseRecord[];
 };
 
 export type EventView = CourseEvent & {

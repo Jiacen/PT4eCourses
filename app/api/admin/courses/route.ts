@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findCatalogCourse, searchCatalogCourses } from "@/lib/courseCatalog";
 import { assertCourseVersion } from "@/lib/courseVersion";
-import { createCourse, deleteCourse, listCourses, listMaterials } from "@/lib/store";
+import { createCourse, deleteCourse, findCatalogCourse, listCourses, listMaterials, searchCatalogCourses } from "@/lib/store";
 import { jsonError, requireAdmin } from "@/lib/http";
 
 const schema = z.object({
@@ -17,7 +16,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const lookup = url.searchParams.get("lookup");
   if (lookup !== null) {
-    return NextResponse.json({ courses: searchCatalogCourses(lookup) });
+    return NextResponse.json({ courses: await searchCatalogCourses(lookup) });
   }
   const [courses, materials] = await Promise.all([listCourses(), listMaterials()]);
   return NextResponse.json({
@@ -34,7 +33,7 @@ export async function POST(request: Request) {
   try {
     const input = schema.parse(await request.json());
     assertCourseVersion(input.version);
-    const catalogCourse = findCatalogCourse(input.courseCode);
+    const catalogCourse = await findCatalogCourse(input.courseCode);
     if (!catalogCourse) {
       throw new Error("没有找到对应的课程代号，请确认课程表中是否存在该课程");
     }

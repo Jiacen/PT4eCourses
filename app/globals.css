@@ -333,6 +333,42 @@ label {
   padding: 9px 10px;
 }
 
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+}
+
+.checkbox-label input {
+  width: auto;
+}
+
+.import-row,
+.catalog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  background: white;
+}
+
+.inactive-row {
+  color: var(--muted);
+  background: #f7f7f7;
+}
+
 .suggestions {
   grid-column: 1 / -1;
   display: flex;

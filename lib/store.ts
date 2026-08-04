@@ -2,7 +2,8 @@ import fs from "fs/promises";
 import path from "path";
 import { createClient } from "@supabase/supabase-js";
 import { assertCourseVersion, normalizeCourseVersion } from "./courseVersion";
-import type { AccessLog, Course, CourseEvent, EventStudent, Material, StoreData } from "./types";
+import { isExamCourseCode, mergeCatalogCourses, normalizeCourseCode, type CatalogCourse } from "./courseCatalog";
+import type { AccessLog, CatalogCourseRecord, Course, CourseEvent, EventStudent, Material, StoreData } from "./types";
 import { eventComputedStatus, id, nowIso } from "./utils";
 
 const dataFile = path.join(process.cwd(), "data", "store.json");
@@ -13,11 +14,12 @@ const emptyData: StoreData = {
   events: [],
   eventStudents: [],
   accessLogs: [],
-  studentSessions: []
+  studentSessions: [],
+  catalogCourses: []
 };
 
 function supabaseConfigured() {
-  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return process.env.DATA_STORE_MODE !== "local" && Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 function supabase() {
@@ -28,10 +30,123 @@ function supabase() {
 
 async function readLocal(): Promise<StoreData> {
   try {
-    return JSON.parse(await fs.readFile(dataFile, "utf8")) as StoreData;
+    const data = JSON.parse(await fs.readFile(dataFile, "utf8")) as StoreData;
+    return { ...data, studentSessions: data.studentSessions || [], catalogCourses: data.catalogCourses || [] };
   } catch {
     return { ...emptyData, studentSessions: [] };
   }
+}
+
+function fromDbCatalogCourse(row: any): CatalogCourseRecord {
+  return {
+    code: row.code,
+    title: row.title,
+    days: Number(row.days),
+    price: row.price === null ? null : Number(row.price),
+    isActive: row.is_active,
+    updatedAt: row.updated_at
+  };
+}
+
+async function listCatalogOverrides() {
+  if (supabaseConfigured()) {
+    const { data, error } = await supabase().from("course_catalog").select("*").order("code", { ascending: true });
+    if (error) throw error;
+    return data.map(fromDbCatalogCourse);
+  }
+  return (await readLocal()).catalogCourses || [];
+}
+
+export async function listCatalogCourses(includeInactive = false) {
+  const courses = mergeCatalogCourses(await listCatalogOverrides());
+  return includeInactive ? courses : courses.filter((course) => course.isActive);
+}
+
+export async function findCatalogCourse(input: string) {
+  const normalized = normalizeCourseCode(input);
+  if (!normalized) return undefined;
+  return (await listCatalogCourses()).find((course) => normalizeCourseCode(course.code) === normalized);
+}
+
+export async function searchCatalogCourses(input: string) {
+  const normalized = normalizeCourseCode(input);
+  if (!normalized) return [];
+  const exact = (await listCatalogCourses()).find((course) => normalizeCourseCode(course.code) === normalized);
+  return exact ? [exact] : [];
+}
+
+function buildCatalogRecord(input: Omit<CatalogCourse, "updatedAt">) {
+  const code = input.code.trim().toUpperCase().replace(/\s+/g, "");
+  const course: CatalogCourseRecord = {
+    code,
+    title: input.title.trim(),
+    days: Number(input.days),
+    price: input.price === null ? null : Number(input.price),
+    isActive: input.isActive,
+    updatedAt: nowIso()
+  };
+  if (!code || !course.title) throw new Error("课程代号和课程名称不能为空");
+  if (isExamCourseCode(code)) throw new Error("CP 结尾的课程代号代表考试，不纳入教材课程库");
+  if (!Number.isFinite(course.days) || course.days <= 0) throw new Error("课程天数必须大于 0");
+  if (course.price !== null && (!Number.isFinite(course.price) || course.price < 0)) throw new Error("课程价格不能小于 0");
+  return course;
+}
+
+function toDbCatalogCourse(course: CatalogCourseRecord) {
+  return {
+    code: course.code,
+    title: course.title,
+    days: course.days,
+    price: course.price,
+    is_active: course.isActive,
+    updated_at: course.updatedAt
+  };
+}
+
+export async function saveCatalogCourse(input: Omit<CatalogCourse, "updatedAt">) {
+  const course = buildCatalogRecord(input);
+
+  if (supabaseConfigured()) {
+    const existing = (await listCatalogOverrides()).find((item) => normalizeCourseCode(item.code) === normalizeCourseCode(course.code));
+    const client = supabase();
+    if (existing) {
+      const { error } = await client
+        .from("course_catalog")
+        .update(toDbCatalogCourse(course))
+        .eq("code", existing.code);
+      if (error) throw error;
+    } else {
+      const { error } = await client.from("course_catalog").insert(toDbCatalogCourse(course));
+      if (error) throw error;
+    }
+    return course;
+  }
+
+  const data = await readLocal();
+  const index = (data.catalogCourses || []).findIndex((item) => normalizeCourseCode(item.code) === normalizeCourseCode(course.code));
+  if (index >= 0) data.catalogCourses![index] = course;
+  else data.catalogCourses!.push(course);
+  await writeLocal(data);
+  return course;
+}
+
+export async function saveCatalogCourses(inputs: Array<Omit<CatalogCourse, "updatedAt">>) {
+  let added = 0;
+  let updated = 0;
+  const existing = await listCatalogCourses(true);
+  const existingCodes = new Set(existing.map((course) => normalizeCourseCode(course.code)));
+  const records = inputs.map(buildCatalogRecord);
+  for (const input of records) {
+    if (existingCodes.has(normalizeCourseCode(input.code))) updated++;
+    else added++;
+  }
+  if (supabaseConfigured()) {
+    const { error } = await supabase().from("course_catalog").upsert(records.map(toDbCatalogCourse), { onConflict: "code" });
+    if (error) throw error;
+  } else {
+    for (const input of records) await saveCatalogCourse(input);
+  }
+  return { added, updated };
 }
 
 async function writeLocal(data: StoreData) {

@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 
 type Course = { id: string; courseCode: string; title: string; version: string; days?: number | null; price?: number | null; description?: string; materials: Material[] };
-type CatalogCourse = { code: string; title: string; days: number; price: number | null };
+type CatalogCourse = { code: string; title: string; days: number; price: number | null; isActive: boolean; updatedAt?: string };
 type Material = { id: string; title: string; fileName: string; sortOrder: number };
 type EventItem = {
   id: string;
@@ -47,13 +47,31 @@ type SaveFilePicker = (options: {
 }>;
 const courseVersionPattern = /^\d{2}\.\d{2}\.\d{2}$/;
 
+async function readJsonResponse<T>(response: Response): Promise<T | null> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
 export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
-  const [tab, setTab] = useState<"materials" | "events" | "archives">("materials");
+  const [tab, setTab] = useState<"materials" | "catalog" | "events" | "archives">("catalog");
   const [courseCode, setCourseCode] = useState("");
   const [version, setVersion] = useState("");
   const [catalogMatches, setCatalogMatches] = useState<CatalogCourse[]>([]);
+  const [catalogCourses, setCatalogCourses] = useState<CatalogCourse[]>([]);
+  const [catalogCode, setCatalogCode] = useState("");
+  const [catalogTitle, setCatalogTitle] = useState("");
+  const [catalogDays, setCatalogDays] = useState("");
+  const [catalogPrice, setCatalogPrice] = useState("");
+  const [catalogActive, setCatalogActive] = useState(true);
+  const [editingCatalogCode, setEditingCatalogCode] = useState("");
+  const [catalogBusy, setCatalogBusy] = useState(false);
   const [selectedFileCount, setSelectedFileCount] = useState(0);
   const [selectedFileNames, setSelectedFileNames] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -87,32 +105,48 @@ export default function AdminPage() {
   }
 
   async function refresh(nextSelectedEvent?: string) {
-    const [courseRes, eventRes, archivedEventRes, logRes] = await Promise.all([
-      fetch("/api/admin/courses", { cache: "no-store" }),
-      fetch("/api/admin/events", { cache: "no-store" }),
-      fetch("/api/admin/events?status=archived", { cache: "no-store" }),
-      fetch("/api/admin/logs", { cache: "no-store" })
-    ]);
-    if (courseRes.status === 401 || eventRes.status === 401 || archivedEventRes.status === 401) {
-      setAuthed(false);
-      return;
-    }
-    setAuthed(true);
-    setCourses((await courseRes.json()).courses);
-    const eventData = await eventRes.json();
-    const archivedEventData = await archivedEventRes.json();
-    setEvents(eventData.events);
-    setArchivedEvents(archivedEventData.events);
-    const requestedSelectedEvent = nextSelectedEvent || selectedEvent;
-    const currentSelectedEvent = eventData.events.some((event: EventItem) => event.id === requestedSelectedEvent)
-      ? requestedSelectedEvent
-      : eventData.events[0]?.id || "";
-    setSelectedEvent(currentSelectedEvent);
-    if (currentSelectedEvent) {
-      await refreshStudentsForEvent(currentSelectedEvent);
-    } else {
-      setLogs((await logRes.json()).logs);
-      setStudents([]);
+    try {
+      const [courseRes, catalogRes, eventRes, archivedEventRes, logRes] = await Promise.all([
+        fetch("/api/admin/courses", { cache: "no-store" }),
+        fetch("/api/admin/catalog", { cache: "no-store" }),
+        fetch("/api/admin/events", { cache: "no-store" }),
+        fetch("/api/admin/events?status=archived", { cache: "no-store" }),
+        fetch("/api/admin/logs", { cache: "no-store" })
+      ]);
+      if ([courseRes, catalogRes, eventRes, archivedEventRes, logRes].some((response) => response.status === 401)) {
+        setAuthed(false);
+        return;
+      }
+      const courseData = await readJsonResponse<{ courses?: Course[]; error?: string }>(courseRes);
+      const catalogData = await readJsonResponse<{ courses?: CatalogCourse[]; error?: string }>(catalogRes);
+      const eventData = await readJsonResponse<{ events?: EventItem[]; error?: string }>(eventRes);
+      const archivedEventData = await readJsonResponse<{ events?: EventItem[]; error?: string }>(archivedEventRes);
+      const logData = await readJsonResponse<{ logs?: LogItem[]; error?: string }>(logRes);
+      if (!courseRes.ok || !eventRes.ok || !archivedEventRes.ok || !courseData || !eventData || !archivedEventData) {
+        setAuthed(true);
+        setMessage(courseData?.error || eventData?.error || archivedEventData?.error || "后台数据加载失败，请稍后重试");
+        return;
+      }
+      setAuthed(true);
+      setCourses(courseData.courses || []);
+      if (catalogRes.ok && catalogData) setCatalogCourses(catalogData.courses || []);
+      else setMessage(catalogData?.error || "课程库加载失败，请确认数据库升级脚本已执行");
+      const currentEvents = eventData.events || [];
+      setEvents(currentEvents);
+      setArchivedEvents(archivedEventData.events || []);
+      const requestedSelectedEvent = nextSelectedEvent || selectedEvent;
+      const currentSelectedEvent = currentEvents.some((event) => event.id === requestedSelectedEvent)
+        ? requestedSelectedEvent
+        : currentEvents[0]?.id || "";
+      setSelectedEvent(currentSelectedEvent);
+      if (currentSelectedEvent) {
+        await refreshStudentsForEvent(currentSelectedEvent);
+      } else {
+        setLogs(logData?.logs || []);
+        setStudents([]);
+      }
+    } catch {
+      setMessage("后台数据连接失败，请检查本地服务或数据库配置");
     }
   }
 
@@ -299,7 +333,8 @@ export default function AdminPage() {
         code: course.courseCode,
         title: course.title,
         days: Number(course.days || 0),
-        price: course.price ?? null
+        price: course.price ?? null,
+        isActive: true
       }
     ]);
     setMessage("已选中课程，可继续上传课件");
@@ -318,6 +353,110 @@ export default function AdminPage() {
     const result = await response.json();
     setMessage(response.ok ? "课程版本已删除" : result.error || "删除失败");
     await refresh();
+  }
+
+  function resetCatalogForm() {
+    setCatalogCode("");
+    setCatalogTitle("");
+    setCatalogDays("");
+    setCatalogPrice("");
+    setCatalogActive(true);
+    setEditingCatalogCode("");
+  }
+
+  function editCatalogCourse(course: CatalogCourse) {
+    setCatalogCode(course.code);
+    setCatalogTitle(course.title);
+    setCatalogDays(String(course.days));
+    setCatalogPrice(course.price === null ? "" : String(course.price));
+    setCatalogActive(course.isActive);
+    setEditingCatalogCode(course.code);
+    setMessage(`正在修改课程 ${course.code}`);
+  }
+
+  async function saveCatalog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (catalogBusy) return;
+    setCatalogBusy(true);
+    try {
+      const response = await fetch("/api/admin/catalog", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: catalogCode,
+          title: catalogTitle,
+          days: Number(catalogDays),
+          price: catalogPrice.trim() === "" ? null : Number(catalogPrice),
+          isActive: catalogActive
+        })
+      });
+      const result = await response.json();
+      setMessage(response.ok ? (editingCatalogCode ? "课程资料已更新" : "新课程已创建") : result.error || "保存失败");
+      if (response.ok) {
+        resetCatalogForm();
+        await refresh();
+      }
+    } finally {
+      setCatalogBusy(false);
+    }
+  }
+
+  async function toggleCatalogCourse(course: CatalogCourse) {
+    const nextActive = !course.isActive;
+    const ok = window.confirm(`确定${nextActive ? "启用" : "停用"}课程 ${course.code}｜${course.title}？\n历史教材和课程事件不会被删除。`);
+    if (!ok) return;
+    const response = await fetch("/api/admin/catalog", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...course, isActive: nextActive })
+    });
+    const result = await response.json();
+    setMessage(response.ok ? `课程已${nextActive ? "启用" : "停用"}` : result.error || "操作失败");
+    if (response.ok) await refresh();
+  }
+
+  async function importCatalog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (catalogBusy) return;
+    const form = event.currentTarget;
+    const input = form.elements.namedItem("catalogFile") as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (!file) return;
+    setCatalogBusy(true);
+    try {
+      const previewData = new FormData();
+      previewData.set("file", file);
+      const previewResponse = await fetch("/api/admin/catalog/import", { method: "POST", body: previewData });
+      const preview = await previewResponse.json();
+      if (!previewResponse.ok) {
+        setMessage(preview.error || "Excel 解析失败");
+        return;
+      }
+      if (preview.errors?.length) {
+        setMessage(`Excel 校验未通过：${preview.errors.slice(0, 5).join("；")}`);
+        return;
+      }
+      const examples = (preview.preview as CatalogCourse[]).slice(0, 5).map((item) => `${item.code}｜${item.title}`).join("\n");
+      const skippedNote = preview.skipped?.length ? `\n已自动排除 ${preview.skipped.length} 门 CP 考试课程。` : "";
+      const ok = window.confirm(`检测到 ${preview.count} 门有效课程，确认导入并按课程代号新增或更新吗？${skippedNote}\n\n${examples}`);
+      if (!ok) return;
+      const commitData = new FormData();
+      commitData.set("file", file);
+      commitData.set("commit", "true");
+      const response = await fetch("/api/admin/catalog/import", { method: "POST", body: commitData });
+      const result = await response.json();
+      setMessage(
+        response.ok
+          ? `导入完成：新增 ${result.added} 门，更新 ${result.updated} 门${result.skipped?.length ? `，排除 CP 考试 ${result.skipped.length} 门` : ""}`
+          : result.error || "导入失败"
+      );
+      if (response.ok) {
+        form.reset();
+        await refresh();
+      }
+    } finally {
+      setCatalogBusy(false);
+    }
   }
 
   async function createEvent(form: FormEvent<HTMLFormElement>) {
@@ -563,6 +702,9 @@ export default function AdminPage() {
       <section className="admin-layout">
         <aside className="admin-nav">
           <div className="nav-tabs">
+            <button className={tab === "catalog" ? "nav-tab active" : "nav-tab"} onClick={() => setTab("catalog")}>
+              课程库管理
+            </button>
             <button className={tab === "materials" ? "nav-tab active" : "nav-tab"} onClick={() => setTab("materials")}>
               教材管理
             </button>
@@ -574,6 +716,7 @@ export default function AdminPage() {
             </button>
           </div>
           <p className="muted">课程：{courses.length}</p>
+          <p className="muted">课程库：{catalogCourses.filter((course) => course.isActive).length} 门启用</p>
           <p className="muted">课程事件：{events.length}</p>
           <p className="muted">已归档事件：{archivedEvents.length}</p>
           {message ? <p className="ok">{message}</p> : null}
@@ -679,6 +822,84 @@ export default function AdminPage() {
               </tbody>
             </table>
           </section>
+          ) : null}
+
+          {tab === "catalog" ? (
+          <>
+          <section className="panel">
+            <h2>{editingCatalogCode ? "修改课程资料" : "新建课程"}</h2>
+            <p className="muted">课程库资料用于创建新的教材版本；修改这里不会改变已经创建的历史教材和课程事件。</p>
+            <form className="grid-2" onSubmit={saveCatalog}>
+              <label>
+                课程代号
+                <input value={catalogCode} onChange={(event) => setCatalogCode(event.target.value)} disabled={Boolean(editingCatalogCode)} required placeholder="例如：A7811" />
+              </label>
+              <label>
+                课程名称
+                <input value={catalogTitle} onChange={(event) => setCatalogTitle(event.target.value)} required />
+              </label>
+              <label>
+                课程天数
+                <input type="number" min="0.5" step="0.5" value={catalogDays} onChange={(event) => setCatalogDays(event.target.value)} required />
+              </label>
+              <label>
+                课程价格（元/人，可不填）
+                <input type="number" min="0" step="0.01" value={catalogPrice} onChange={(event) => setCatalogPrice(event.target.value)} />
+              </label>
+              <label className="checkbox-label">
+                <input type="checkbox" checked={catalogActive} onChange={(event) => setCatalogActive(event.target.checked)} />
+                启用该课程
+              </label>
+              <div className="inline-action">
+                <button type="submit" disabled={catalogBusy}>{catalogBusy ? "正在保存..." : editingCatalogCode ? "保存修改" : "新建课程"}</button>
+                {editingCatalogCode ? <button className="secondary" type="button" onClick={resetCatalogForm}>取消修改</button> : null}
+              </div>
+            </form>
+          </section>
+
+          <section className="panel">
+            <h2>Excel 批量更新</h2>
+            <p className="muted">请使用后台下载的标准模板；按课程代号新增或更新，CP 结尾的考试课程自动排除，表中未出现的旧课程不会被删除。上传后会先校验并预览。</p>
+            <form className="import-row" onSubmit={importCatalog}>
+              <input name="catalogFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
+              <button type="submit" disabled={catalogBusy}>{catalogBusy ? "正在处理..." : "校验并导入 Excel"}</button>
+              <a className="button-link" href="/api/admin/catalog/template">下载 Excel 模板</a>
+            </form>
+          </section>
+
+          <section className="panel">
+            <h2>课程库</h2>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>课程代号</th>
+                  <th>课程名称</th>
+                  <th>天数</th>
+                  <th>价格</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalogCourses.map((course) => (
+                  <tr key={course.code} className={course.isActive ? "" : "inactive-row"}>
+                    <td>{course.code}</td>
+                    <td>{course.title}</td>
+                    <td>{course.days}</td>
+                    <td>{course.price ?? "-"}</td>
+                    <td>{course.isActive ? "启用" : "停用"}</td>
+                    <td className="catalog-actions">
+                      <button className="secondary compact" type="button" onClick={() => editCatalogCourse(course)}>修改</button>
+                      <button className={course.isActive ? "danger compact" : "secondary compact"} type="button" onClick={() => toggleCatalogCourse(course)}>
+                        {course.isActive ? "停用" : "启用"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+          </>
           ) : null}
 
           {tab === "events" ? (

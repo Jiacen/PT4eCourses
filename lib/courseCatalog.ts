@@ -5,9 +5,11 @@ export type CatalogCourse = {
   title: string;
   days: number;
   price: number | null;
+  isActive: boolean;
+  updatedAt?: string;
 };
 
-function normalizeCode(value: string) {
+export function normalizeCourseCode(value: string) {
   return value
     .trim()
     .toUpperCase()
@@ -15,16 +17,19 @@ function normalizeCode(value: string) {
     .replace(/（新\)|\(新\)/g, "");
 }
 
-export const courseCatalog = catalog as CatalogCourse[];
-
-export function findCatalogCourse(input: string) {
-  const normalized = normalizeCode(input);
-  return courseCatalog.find((course) => normalizeCode(course.code) === normalized);
+export function isExamCourseCode(value: string) {
+  return normalizeCourseCode(value).endsWith("CP");
 }
 
-export function searchCatalogCourses(input: string) {
-  const normalized = normalizeCode(input);
-  if (!normalized) return [];
-  const exact = courseCatalog.find((course) => normalizeCode(course.code) === normalized);
-  return exact ? [exact] : [];
+export const builtInCourseCatalog = (catalog as Omit<CatalogCourse, "isActive">[])
+  .filter((course) => !isExamCourseCode(course.code))
+  .map((course) => ({
+    ...course,
+    isActive: true
+  }));
+
+export function mergeCatalogCourses(overrides: CatalogCourse[]) {
+  const merged = new Map(builtInCourseCatalog.map((course) => [normalizeCourseCode(course.code), course]));
+  overrides.filter((course) => !isExamCourseCode(course.code)).forEach((course) => merged.set(normalizeCourseCode(course.code), course));
+  return [...merged.values()].sort((a, b) => a.code.localeCompare(b.code, "zh-CN"));
 }
