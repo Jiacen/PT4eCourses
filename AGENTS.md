@@ -21,7 +21,7 @@ npm.cmd run dev
 
 项目内保留 `start-dev-80.cmd`，仅用于本机临时占用 80 端口测试。端口访问异常通常是服务没有常驻运行、80 端口被占用或反向代理未配置好，不应默认判断为企业网络封端口。
 
-正式云端部署时，不要让 Next.js 直接占用公网 80/443。当前确定方案是：Next.js 在 Ubuntu 内部端口运行，例如 `3000`，外层用 Nginx 代理到公网 `80/443`。
+正式云端部署时，不要让 Next.js 直接占用公网 80/443。Next.js 保留原 3000 端口和公网转发路径；新建公网入口时可配置 Nginx，本轮不改变现有入口。
 
 ## 技术栈
 
@@ -30,13 +30,13 @@ npm.cmd run dev
 - TypeScript
 - 本地试用数据：`data/store.json`
 - PDF 私有文件目录：`private_uploads/`
-- 正式数据库：Supabase 免费版 Postgres
+- 当前线上数据库：阿里云 PostgreSQL 共享教材库，2026-12-10 已完成切换；Supabase 保留为原始数据源
 - Excel 解析：`exceljs`
 - PDF 查看：`pdfjs-dist`
 
-未配置 Supabase 环境变量时，系统会自动使用本地 JSON 数据。
+数据源由 DATA_STORE_MODE=local/supabase/postgres 指定。PostgreSQL 模式缺少连接配置或环境标记不匹配时必须报错，不得回退到 JSON。
 
-当前项目不支持直接配置普通 PostgreSQL `DATABASE_URL`。如果以后要使用自建 PostgreSQL，需要改造 `lib/store.ts` 数据访问层。
+现已使用普通 PostgreSQL DATABASE_URL。新结构、测试流程与切换步骤见 POSTGRES-MIGRATION.md；实际验收见 MIGRATION-ACCEPTANCE.md。
 
 Supabase 建表脚本在：
 
@@ -46,26 +46,28 @@ supabase-schema.sql
 
 ## 最终部署方案
 
-当前初版上线方案已经确定：
+当前正式部署：
 
 - 云服务器使用阿里云 Ubuntu，无图形界面不影响后台上传 PDF。
 - Next.js 应用在服务器内部端口常驻运行，例如 `3000`。
-- 公网 `80/443` 由 Nginx 反向代理到 Next.js。
-- 数据库使用 Supabase 免费版 Postgres。
-- PDF 文件保存在服务器本地 `private_uploads/`，绝不放入数据库。
+- 本轮保留原有公网转发路径；当前未运行 Nginx，不能把文档建议当作已部署事实。
+- 新目标数据库：测试 db_materials_test，正式 db_materials。共享教材 library 与平台业务 ebook 分区授权；现有 Supabase 已退出当前主路径，保留原始数据。
+- PDF 文件位于 `/var/lib/materials/<环境>/private_uploads/`，绝不放入数据库。
 - 当前代码不使用 Supabase Storage。
-- 未配置 Supabase 时，仅用于本地试用的 `data/store.json` 会自动接管数据读写。
+- 本地 JSON 只用于明确的试用模式，正式环境禁止隐式接管读写。
 
-生产环境 `.env.local` 至少需要：
+生产环境由私有配置加载，不把实际凭据放入仓库：
 
 ```text
-ADMIN_PASSWORD=生产后台密码
-SESSION_SECRET=一串足够长的随机字符串
-NEXT_PUBLIC_SUPABASE_URL=Supabase Project URL
-SUPABASE_SERVICE_ROLE_KEY=Supabase service role key
+DATA_STORE_MODE=postgres
+APP_ENV=production
+DATABASE_URL=postgresql://<应用账号>:<密码>@127.0.0.1:5432/db_materials
+PRIVATE_UPLOAD_ROOT=/var/lib/materials/production/private_uploads
+ADMIN_PASSWORD=<后台密码>
+SESSION_SECRET=<会话密钥>
 ```
 
-`SUPABASE_SERVICE_ROLE_KEY` 只能保存在服务器环境变量中，不要写入公开文档、前端代码或客户端。
+正式 PM2 配置读取 `/root/.materials-migration/production.server.json`；使用隔离 Node 24。测试应用仅监听回环 3002；正式应用保留原 3000 端口。旧 `onlinecourse` 已停止，禁止与新正式应用同时开放业务写入。开放新库写入后不能直接切回旧 Supabase。
 
 Nginx 需要允许 PDF 上传体积，例如：
 
@@ -138,12 +140,12 @@ client_max_body_size 200m;
 - `app/admin/page.tsx`：管理后台
 - `app/api/student/*`：学员登录、身份、教材访问接口
 - `app/api/admin/*`：后台课程、课件、课程事件、学员导入接口
-- `lib/store.ts`：本地 JSON / Supabase 数据访问抽象
+- `lib/store.ts`：本地 JSON / Supabase / PostgreSQL 数据访问抽象
 - `lib/session.ts`：登录 session
 - `lib/courseCatalog.ts`：课程代号匹配
 - `lib/course-catalog.json`：内置 2026 课程表
 - `lib/files.ts`：PDF 私有文件保存和读取
-- `supabase-schema.sql`：Supabase / Postgres 建表脚本
+- `database/schema.sql`：当前共享教材库结构；`supabase-schema.sql`：原 Supabase 结构
 
 ## 验证命令
 
@@ -165,7 +167,7 @@ npm.cmd run dev
 - 不要把 PDF 放到 `public/` 或任何可直接下载的静态目录。
 - 不要把 PDF 放入 Supabase 数据库或其他数据库字段。
 - 不要在当前阶段改用 Supabase Storage，除非用户明确要求。
-- 不要在当前阶段改成自建 PostgreSQL，除非用户明确要求并接受改造数据访问层。
+- 自建 PostgreSQL 与共享教材库迁移已获用户明确确认。印刷版保留独立版本和权限边界，不增加印刷规格或供应商界面。
 - 不要绕过后端鉴权接口读取教材。
 - 不要把学员端改成 `/student`，学员端就是首页 `/`。
 - 不要把后台拆成单独项目，当前阶段前后台合并在同一项目。
@@ -194,3 +196,12 @@ admin123
 ```
 
 可通过 `.env.local` 中的 `ADMIN_PASSWORD` 修改。
+
+## PostgreSQL 迁移补充
+
+- 主工作目录：D:\_Codex项目\ebook platform；分支 codex/book-postgres-migration。
+- 数据源路由 lib/store.ts；旧后端 lib/store.legacy.ts；新后端 lib/store.postgres.ts；连接池 lib/database.ts。
+- PDF 使用环境内相对标识 reading/ 或 print/；PRIVATE_UPLOAD_ROOT 只指向私有目录。
+- 所有测试在写入前必须核对 APP_ENV=test 与 db_materials_test，禁止使用正式库做写入测试。
+- 第一轮保持现有 UI 与业务操作。共享库准备教材主档、阅读/印刷版本及文件修订结构。
+- 正式切换已使用暂停写入后的最新源快照，未复制测试操作数据。后续迁移也必须遵守同一约束。

@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 
-const COOKIE_NAME = "course_session";
+const COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "course_session";
 
 export type Session =
   | { role: "admin"; iat: number }

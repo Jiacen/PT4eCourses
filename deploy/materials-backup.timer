@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily textbook backup at 03:45 Beijing time
+
+[Timer]
+OnCalendar=*-*-* 03:45:00 Asia/Shanghai
+Persistent=true
+Unit=materials-backup.service
+
+[Install]
+WantedBy=timers.target

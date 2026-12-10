@@ -7,7 +7,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:postgres": "tsx --test tests/postgres.test.ts",
+    "db:import": "node scripts/import-snapshot.mjs",
+    "test:http": "node --test tests/http-postgres.test.mjs",
+    "test:migration": "node --test tests/migration.test.mjs",
+    "dev:postgres": "node scripts/run-with-env.mjs --env .codex-temp/postgres-test.app.env -- node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3100"
   },
   "keywords": [],
   "author": "",
@@ -21,16 +26,22 @@
     "lucide-react": "^1.16.0",
     "next": "^16.2.6",
     "pdfjs-dist": "^5.7.284",
+    "pg": "8.23.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.6",
+    "tsx": "4.23.15",
     "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

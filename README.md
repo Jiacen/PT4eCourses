@@ -1,84 +1,64 @@
 # 电子教材系统
 
-这是一个前后台合并的 Next.js 单体项目，用于培训课程电子教材管理、课程事件管理、学员名单导入和学员端在线阅读 PDF。
+前后台合并的 Next.js 项目，用于教材版本、章节、课程事件、学员及 PDF 在线阅读管理。
 
-## 项目入口
-
-- 学员端：首页 `/`
-- 管理后台：`/admin`
-- 后端接口：`/api/...`
-- 本地默认地址：`http://localhost:3000`
-- 本地默认后台密码：`admin123`
-
-生产环境必须通过 `.env.local` 修改后台密码和 session 密钥。
+- 学员端：`/`；管理后台：`/admin`。
+- 主工作目录：`D:\_Codex项目\ebook platform`。
+- 本轮分支：`codex/book-postgres-migration`。
+- 2026-12-10 已将正式 Book 切换到阿里云 PostgreSQL。原 Supabase 和旧应用保留。
 
 ## 本地运行
+
+需要 Node.js 24 或更高版本。
 
 ```powershell
 npm.cmd install --cache .\.npm-cache
 npm.cmd run dev
 ```
 
-访问：
+默认访问 `http://localhost:3000`。本地试用密码默认 `admin123`，正式应用从私有配置加载原有密码和会话密钥。
 
-- 学员端：`http://localhost:3000`
-- 管理后台：`http://localhost:3000/admin`
+连接阿里云测试库时先建立 SSH 隧道，并使用本机忽略目录中的私有配置：
 
-项目里保留了 `start-dev-80.cmd`，用于本机临时占用 80 端口测试。但正式部署不建议让 Next.js 直接占用公网 80/443。推荐在 Ubuntu 上让 Next.js 常驻运行在内部端口，例如 `3000`，再由 Nginx 反向代理到公网 `80/443`。
-
-之前端口访问异常的根因不是企业网络封端口，而是服务没有常驻运行或没有正确反代。
-
-## 最终部署方案
-
-当前确定的初版部署方案：
-
-- 云服务器：阿里云 Ubuntu，无图形界面不影响使用。
-- Web 服务：Next.js 运行在内部端口，例如 `3000`。
-- 公网访问：Nginx 代理到 `80/443`。
-- 数据库：Supabase 免费版 Postgres。
-- PDF 文件：保存在 Ubuntu 本地私有目录 `private_uploads/`。
-- 本地试用数据：未配置 Supabase 时使用 `data/store.json`。
-
-PDF 不进入数据库，也不使用 Supabase Storage。上传 PDF 是浏览器通过后台页面上传到服务器，Ubuntu 是否有图形界面不影响上传。
-
-Nginx 需要允许较大的上传体积，例如：
-
-```nginx
-client_max_body_size 200m;
+```powershell
+npm.cmd run dev:postgres
 ```
 
-## 环境变量
+该命令启动 `127.0.0.1:3100`，数据库必须是 `db_materials_test`。本机未镜像全部真实 PDF；完整真实文件验收使用 Ubuntu 测试应用，通过 SSH 隧道访问 `http://127.0.0.1:13102`。
 
-复制 `.env.example` 为 `.env.local`，生产环境至少配置：
+## 当前部署
+
+| 用途 | 数据库 | 应用进程 | 端口 |
+|---|---|---|---|
+| 正式 | db_materials | materials-prod | 原有 3000 |
+| 测试 | db_materials_test | materials-test | 仅回环 3002 |
+
+正式版本位于 `/opt/materials-production/releases/20261210-postgres-v2`。原 `/var/www/onlinecourse_wibesite` 和停止的 `onlinecourse` 进程保留。原公网转发路径、系统 Node 和 SiCert 均未改动。
+
+共享 `library` 保存教材主档、阅读版/印刷版独立版本、文件元数据和修订关联；`ebook` 保存现有平台业务。印刷版不含印刷规格，本轮没有供应商界面。
+
+PDF 实体保存在 `/var/lib/materials/<环境>/private_uploads/{reading,print}`，不进入数据库，不使用 Supabase Storage，也不放入 `public/`。
+
+## 数据源配置
 
 ```text
-ADMIN_PASSWORD=改成生产后台密码
-SESSION_SECRET=一串足够长的随机字符串
-NEXT_PUBLIC_SUPABASE_URL=你的 Supabase Project URL
-SUPABASE_SERVICE_ROLE_KEY=你的 Supabase service role key
+DATA_STORE_MODE=postgres
+APP_ENV=production
+DATABASE_URL=postgresql://<应用账号>:<密码>@127.0.0.1:5432/db_materials
+PRIVATE_UPLOAD_ROOT=/var/lib/materials/production/private_uploads
+ADMIN_PASSWORD=<后台密码>
+SESSION_SECRET=<会话密钥>
 ```
 
-`SUPABASE_SERVICE_ROLE_KEY` 只能放在服务器环境变量里，不要暴露给前端页面、公开仓库或客户端。
+正式私有参数存放在 VPS `/root/.materials-migration/production.server.json`，由 PM2 配置加载。示例见 `.env.postgres.example`。密码、数据库 URL 和快照不得提交 Git。
 
-## 数据库
+同时保留显式 `local` 与 `supabase` 模式。PostgreSQL 缺少配置、环境标记不符或连接失败时会报错，不会转回 JSON；生产运行禁止隐式使用本地试用数据。
 
-本项目当前支持两种数据模式：
+## 验证与维护
 
-- 本地 JSON：未配置 Supabase 时，使用 `data/store.json`，仅适合本地试用。
-- Supabase Postgres：配置 Supabase 环境变量后，正式使用 Supabase 数据库。
+迁移步骤、测试保护、备份和回退边界见 [POSTGRES-MIGRATION.md](POSTGRES-MIGRATION.md)，本次实际结果见 [MIGRATION-ACCEPTANCE.md](MIGRATION-ACCEPTANCE.md)。
 
-当前项目不支持直接配置普通 PostgreSQL `DATABASE_URL`。如果以后要改为自建 PostgreSQL，需要调整 `lib/store.ts` 的数据访问层。
-
-Supabase 初始化步骤：
-
-1. 创建 Supabase 项目。
-2. 在 Supabase SQL Editor 执行 `supabase-schema.sql`。
-3. 在服务器 `.env.local` 填写 Supabase URL 和 service role key。
-4. 重启 Next.js 服务。
-
-Supabase 免费版对当前初版够用，因为数据库只存课程、教材记录、课程事件、学员名单、访问日志和登录会话。PDF 文件存服务器本地磁盘，不占 Supabase 数据库空间。
-
-访问日志 `access_logs` 只需要保留最近 90 天，后续应增加定期清理任务或维护脚本。
+每日北京时间 03:45 备份正式数据库和私有 PDF，周日执行恢复校验。备份成功后只清理 90 天以前的访问日志；PDF 与备份不自动删除。
 
 ## 后台使用流程
 
