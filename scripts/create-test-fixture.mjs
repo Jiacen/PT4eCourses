@@ -33,6 +33,11 @@ if (process.argv.includes("--cleanup")) {
     const form=new FormData();form.append("courseId",course.id);form.append("title","第一章：迁移验收");
     form.append("file",new Blob([pdfBytes("SITRAIN TEXTBOOK MIGRATION TEST")],{type:"application/pdf"}),code+"_visual.pdf");
     const material=(await request("/api/admin/materials","POST",form,cookie)).data.material;
+    if (process.argv.includes("--two-chapters")) {
+      const additional=new FormData();additional.append("courseId",course.id);additional.append("title","第二章：安全升级回归");
+      additional.append("file",new Blob([pdfBytes("SITRAIN SECURITY SECOND CHAPTER")],{type:"application/pdf"}),code+"_second.pdf");
+      await request("/api/admin/materials","POST",additional,cookie);
+    }
     const event=(await request("/api/admin/events","POST",{courseId:course.id,title:code+"VISUAL",city:"北京",startsAt:new Date(Date.now()-3600000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),password:"QaBrowser1"},cookie)).data.event;
     const workbook=new ExcelJS.Workbook();const sheet=workbook.addWorksheet("课程信息");
     sheet.getCell("E1").value="学员姓名";sheet.getCell("G1").value="参培人员手机";

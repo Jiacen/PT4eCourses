@@ -75,6 +75,8 @@ after(async()=>{
 
 test("Unauthenticated clients cannot access admin data or private PDFs",async()=>{
   assert.equal((await request("/api/admin/courses")).status,401);
+  assert.equal((await request("/api/admin/catalog/template")).status,401);
+  assert.equal((await request("/api/admin/events/archives/export")).status,401);
   assert.equal((await request(`/api/student/materials/${chapter.id}`)).status,401);
   assert.equal((await request("/private_uploads/reading/not-public.pdf")).status,404);
 });
@@ -158,4 +160,72 @@ test("Roster clearing only affects the chosen course event",async()=>{
   const other=await json(await request(`/api/admin/events/${event.id}/students`,{cookie:adminCookie}));
   assert.equal(cleared.students.length,0);
   assert.equal(other.students.length,1);
+});
+
+
+test("Downloaded catalogue template is accepted by the application's Excel preview",async()=>{
+  const response=await request("/api/admin/catalog/template",{cookie:adminCookie});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("content-type"),/spreadsheetml/);
+  const form=new FormData();
+  form.append("file",new Blob([await response.arrayBuffer()]),code+"_downloaded_template.xlsx");
+  const preview=await json(await request("/api/admin/catalog/import",{method:"POST",cookie:adminCookie,body:form}));
+  assert.deepEqual(preview.errors,[]);
+  assert.ok(preview.count>0);
+  assert.ok(preview.preview.every(row=>row.code && row.title && row.days>0));
+});
+
+test("Catalogue Excel preview, commit and duplicate rejection preserve the import workflow",async()=>{
+  const workbook=new ExcelJS.Workbook();
+  const sheet=workbook.addWorksheet("课程目录");
+  sheet.addRow(["课程代号","课程名称","课程天数","课程价格","启用状态","备注"]);
+  sheet.addRow([code,"隔离接口测试课程",2,"2,500","启用","不导入备注"]);
+  sheet.addRow([code+"CP","排除认证考试",1,0,"启用",""]);
+  const send=async(commit)=>{
+    const form=new FormData();
+    form.append("file",new Blob([await workbook.xlsx.writeBuffer()]),code+"_catalog.xlsx");
+    if (commit) form.append("commit","true");
+    return request("/api/admin/catalog/import",{method:"POST",cookie:adminCookie,body:form});
+  };
+  const preview=await json(await send(false));
+  assert.equal(preview.count,1);assert.equal(preview.skipped.length,1);assert.deepEqual(preview.errors,[]);
+  assert.equal(preview.preview[0].price,2500);
+  const committed=await json(await send(true));
+  assert.equal(committed.count,1);assert.equal(committed.updated,1);
+  const before=(await owner.query("select * from ebook.course_catalog where code=$1",[code])).rows;
+  sheet.addRow([code,"重复行",2,1,"启用",""]);
+  const rejected=await json(await send(true),400);
+  assert.ok(rejected.errors.some(message=>message.includes("重复")));
+  const after=(await owner.query("select * from ebook.course_catalog where code=$1",[code])).rows;
+  assert.deepEqual(after,before);
+});
+
+test("Folder-style multi-PDF uploads preserve chapter ordering and duplicate skip behavior",async()=>{
+  const upload=async()=>{
+    const form=new FormData();form.append("courseCode",code);form.append("version","26.12.11");
+    form.append("paths",JSON.stringify(["目录/03_章节.pdf","目录/02_章节.pdf"]));
+    for (const number of [3,2]) form.append("files",new Blob([pdfBytes(code+" folder chapter "+number)],{type:"application/pdf"}),code+"_folder_"+number+".pdf");
+    return json(await request("/api/admin/course-upload",{method:"POST",cookie:adminCookie,body:form}));
+  };
+  const created=await upload();
+  assert.deepEqual(created.materials.map(item=>item.title),["02_章节","03_章节"]);
+  const repeated=await upload();assert.equal(repeated.skipped,2);assert.equal(repeated.materials.length,0);
+});
+
+test("Archived event Excel export remains readable and contains the selected fixture version",async()=>{
+  const response=await request("/api/admin/events/archives/export",{cookie:adminCookie});
+  assert.equal(response.status,200);
+  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(Buffer.from(await response.arrayBuffer()));
+  const sheet=workbook.getWorksheet("归档课程事件");assert.ok(sheet);
+  let row;
+  sheet.eachRow(value=>{if(value.getCell(1).value===event.title) row=value;});
+  assert.ok(row);assert.equal(row.getCell(2).value,code);assert.equal(row.getCell(4).value,"26.12.10");
+  assert.equal(row.getCell(9).value,1);
+});
+
+test("Invalid admin credentials and malformed catalogue spreadsheets are rejected",async()=>{
+  assert.equal((await request("/api/admin/login",{method:"POST",body:{password:"incorrect-"+code}})).status,401);
+  const form=new FormData();form.append("file",new Blob(["not a workbook"]),code+"_invalid.xlsx");
+  const response=await request("/api/admin/catalog/import",{method:"POST",cookie:adminCookie,body:form});
+  assert.equal(response.status,400);
 });

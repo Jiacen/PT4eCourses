@@ -205,3 +205,11 @@ admin123
 - 所有测试在写入前必须核对 APP_ENV=test 与 db_materials_test，禁止使用正式库做写入测试。
 - 第一轮保持现有 UI 与业务操作。共享库准备教材主档、阅读/印刷版本及文件修订结构。
 - 正式切换已使用暂停写入后的最新源快照，未复制测试操作数据。后续迁移也必须遵守同一约束。
+
+## 安全升级分支（2026-12-10）
+
+- 当前安全升级分支为 codex/security-dependency-upgrades；正式版本仍是迁移提交 1300fc0 对应构建。
+- 用户本轮仅授权升级本地与阿里云测试应用。禁止部署、重启或更改正式 Book、正式数据库及 SiCert。
+- 当前测试版本目录及验收证据见 SECURITY-UPGRADE.md；前面的迁移分支与目录属于迁移时点记录。
+- PDF.js 6 使用带类型的 Canvas API；不要未经验证重新加入 PDF 脚本执行层。
+- Excel 间接依赖的安全 overrides 必须结合功能回归维护，不使用 npm audit fix --force 自动降级 ExcelJS。

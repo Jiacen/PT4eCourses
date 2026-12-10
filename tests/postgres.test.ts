@@ -49,7 +49,7 @@ test("PostgreSQL preserves catalogue overrides, numeric values, versions and UTC
   assert.equal((await store.searchCatalogCourses(code)).length,1);
   assert.equal((await store.listCourses()).filter(item=>item.courseCode===code).length,2);
   assert.match(current.startsAt,/Z$/);
-  await assert.rejects(()=>store.createCourse({...first,version:first.version}),/已存在/);
+  await assert.rejects(()=>store.createCourse({...first,description:first.description ?? undefined,version:first.version}),/已存在/);
   await assert.rejects(()=>store.saveCatalogCourse({code:code+"CP",title:"认证考试",days:1,price:1,isActive:true}),/考试/);
 });
 

@@ -6,6 +6,8 @@ const privateData = [
 ];
 
 const nextConfig: NextConfig = {
+  // Keep ExcelJS optional storage adapters lazy-loaded by Node.js.
+  serverExternalPackages: ["exceljs"],
   outputFileTracingExcludes: { "/*": privateData, "next-server": privateData },
   experimental: {
     serverActions: { bodySizeLimit: "80mb" }

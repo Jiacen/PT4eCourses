@@ -1,6 +1,7 @@
 "use client";
 
 import { Minus, Plus } from "lucide-react";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -17,8 +18,8 @@ export default function PdfViewer({ materialId, watermark }: Props) {
   const [pages, setPages] = useState<number[]>([]);
   const [error, setError] = useState("");
   const canvasRefs = useRef<Record<number, HTMLCanvasElement | null>>({});
-  const pdfRef = useRef<any>(null);
-  const renderTasksRef = useRef<Record<number, any>>({});
+  const pdfRef = useRef<PDFDocumentProxy | null>(null);
+  const renderTasksRef = useRef<Record<number, RenderTask>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const updateScale = useCallback((direction: 1 | -1) => {
@@ -44,8 +45,10 @@ export default function PdfViewer({ materialId, watermark }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    const renderTasks = renderTasksRef.current;
     setPages([]);
     setError("");
+    let loadingTask: PDFDocumentLoadingTask | undefined;
     async function load() {
       try {
         const pdfjs = await import("pdfjs-dist");
@@ -53,7 +56,10 @@ export default function PdfViewer({ materialId, watermark }: Props) {
         const response = await fetch(`/api/student/materials/${materialId}`, { cache: "no-store" });
         if (!response.ok) throw new Error((await response.json()).error || "教材加载失败");
         const data = await response.arrayBuffer();
-        const pdf = await pdfjs.getDocument({ data }).promise;
+        if (cancelled) return;
+        // Canvas-only rendering does not instantiate the PDF viewer scripting manager.
+        loadingTask = pdfjs.getDocument({ data });
+        const pdf = await loadingTask.promise;
         if (cancelled) return;
         pdfRef.current = pdf;
         setPages(Array.from({ length: pdf.numPages }, (_, index) => index + 1));
@@ -61,9 +67,12 @@ export default function PdfViewer({ materialId, watermark }: Props) {
         if (!cancelled) setError(err instanceof Error ? err.message : "教材加载失败");
       }
     }
-    load();
+    void load();
     return () => {
       cancelled = true;
+      Object.values(renderTasks).forEach((task) => task.cancel());
+      pdfRef.current = null;
+      void loadingTask?.destroy().catch(() => undefined);
     };
   }, [materialId]);
 
@@ -71,18 +80,20 @@ export default function PdfViewer({ materialId, watermark }: Props) {
     let cancelled = false;
     const renderTasks = renderTasksRef.current;
     async function render() {
-      if (!pdfRef.current || !pages.length) return;
+      const pdf = pdfRef.current;
+      if (!pdf || !pages.length) return;
       for (const pageNumber of pages) {
         const canvas = canvasRefs.current[pageNumber];
         if (!canvas || cancelled) continue;
-        const page = await pdfRef.current.getPage(pageNumber);
+        const page = await pdf.getPage(pageNumber);
+        if (cancelled) return;
         const viewport = page.getViewport({ scale });
         const context = canvas.getContext("2d");
         if (!context) continue;
         renderTasks[pageNumber]?.cancel();
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        const task = page.render({ canvasContext: context, viewport });
+        const task = page.render({ canvas, viewport });
         renderTasks[pageNumber] = task;
         try {
           await task.promise;
@@ -97,7 +108,9 @@ export default function PdfViewer({ materialId, watermark }: Props) {
         }
       }
     }
-    render();
+    void render().catch((err) => {
+      if (!cancelled) setError(err instanceof Error ? err.message : "教材渲染失败");
+    });
     return () => {
       cancelled = true;
       Object.values(renderTasks).forEach((task) => task?.cancel());

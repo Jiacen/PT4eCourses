@@ -21,15 +21,15 @@
     "@supabase/supabase-js": "^2.106.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.3.0",
-    "exceljs": "^4.4.0",
+    "exceljs": "4.4.0",
     "jszip": "^3.10.1",
     "lucide-react": "^1.16.0",
-    "next": "^16.2.6",
-    "pdfjs-dist": "^5.7.284",
+    "next": "16.5.1",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "zod": "^4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",
@@ -37,11 +37,20 @@
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
     "eslint": "^9.39.4",
-    "eslint-config-next": "^16.2.6",
+    "eslint-config-next": "16.5.1",
     "tsx": "4.23.15",
     "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    },
+    "archiver-utils": {
+      "glob": "14.0.6"
+    }
   }
 }

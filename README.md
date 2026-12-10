@@ -54,6 +54,10 @@ SESSION_SECRET=<会话密钥>
 
 同时保留显式 `local` 与 `supabase` 模式。PostgreSQL 缺少配置、环境标记不符或连接失败时会报错，不会转回 JSON；生产运行禁止隐式使用本地试用数据。
 
+## 安全升级状态
+
+本地与阿里云测试环境已升级依赖，审计结果为 0；正式应用仍保留原迁移版本。版本、测试与部署边界见 [SECURITY-UPGRADE.md](SECURITY-UPGRADE.md)。
+
 ## 验证与维护
 
 迁移步骤、测试保护、备份和回退边界见 [POSTGRES-MIGRATION.md](POSTGRES-MIGRATION.md)，本次实际结果见 [MIGRATION-ACCEPTANCE.md](MIGRATION-ACCEPTANCE.md)。
